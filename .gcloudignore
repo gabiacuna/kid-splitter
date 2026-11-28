@@ -21,4 +21,6 @@ frontend/e2e/.results/
 **/.env
 *.csv
 !**/fixtures/**/*.csv
+# Runtime data the backend reads (gender guess on CSV import).
+!backend/app/data/*.csv
 Kid's Class Scheduler UI*
