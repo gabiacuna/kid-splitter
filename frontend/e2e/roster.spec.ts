@@ -34,12 +34,25 @@ for (const [label, key, classes, students] of [['3 classes', 'full', 3, 24], ['2
 
     await dlg.getByRole('button', { name: 'Expand' }).click();
     await expect(dlg.locator('.pref-map')).toBeVisible();
-    await expect(dlg.locator('.pref-map svg circle[stroke="#fff"]')).toHaveCount(students);
+    await expect(dlg.locator('.pref-map .pref-node')).toHaveCount(students);
     await expect(dlg.locator('.pref-initials')).toHaveCount(students);
-    const pairs = new Set((await api.get(`/cohorts/${cohortId}/constraints`)).binary
-      .filter((b: any) => b.type === 'together').map((b: any) => [b.student_a_id, b.student_b_id].sort().join('|')));
-    await expect(dlg.locator('.pref-map line')).toHaveCount(pairs.size);
-    const pts = await dlg.locator('.pref-map svg circle[stroke="#fff"]').evaluateAll((els) =>
+    const binary = (await api.get(`/cohorts/${cohortId}/constraints`)).binary;
+    const pairsOf = (type: string) => new Set(binary.filter((b: any) => b.type === type)
+      .map((b: any) => [b.student_a_id, b.student_b_id].sort().join('|'))).size;
+    const together = pairsOf('together'), separate = pairsOf('separate');
+    await expect(dlg.locator('.pref-map line.together')).toHaveCount(together);
+    await expect(dlg.locator('.pref-map line.separate')).toHaveCount(separate);
+    // Legend toggles hide/show each kind of line.
+    await dlg.locator('.pref-toggle.separate').click();
+    await expect(dlg.locator('.pref-toggle.separate')).toHaveAttribute('aria-pressed', 'false');
+    await expect(dlg.locator('.pref-map line.separate')).toHaveCount(0);
+    await dlg.locator('.pref-toggle.separate').click();
+    await expect(dlg.locator('.pref-map line.separate')).toHaveCount(separate);
+    // Hovering a student highlights their lines and names them below the map.
+    await dlg.locator('.pref-map .pref-node').first().hover();
+    await expect(dlg.locator('.pref-focus strong')).toBeVisible();
+    if (together + separate > 0) await expect(dlg.locator('.pref-map line.dimmed, .pref-map line.active').first()).toBeAttached();
+    const pts = await dlg.locator('.pref-map .pref-node').evaluateAll((els) =>
       els.map((e) => [+e.getAttribute('cx')!, +e.getAttribute('cy')!, +e.getAttribute('r')!]));
     let minGap = Infinity;
     for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++)

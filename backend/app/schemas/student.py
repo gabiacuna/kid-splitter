@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 from typing import Literal, Optional
 from datetime import datetime
 import re
@@ -89,15 +89,30 @@ def validate_keys(keys: list[str]) -> list[str]:
     return keys
 
 
+def validate_ranks(ranks: list[int], keys: list[str]) -> list[int]:
+    if ranks and len(ranks) != len(keys):
+        raise ValueError("preference_ranks must match preference_keys")
+    if any(r < 1 or r > MAX_PREFERENCE_KEYS for r in ranks):
+        raise ValueError("Invalid preference rank")
+    return ranks
+
+
 class ImportStudent(StudentCreate):
     row_index:       int
     # Resolved candidates from the preview: a student id of this cohort, or "row:<row_index>"
     # of another row in this request. Each becomes a soft "together" rule.
     preference_keys: list[str] = []
+    # 1-based CSV position of each key's preference (1st choice, 2nd, ...); sets the rule's weight.
+    preference_ranks: list[int] = []
 
     @field_validator("preference_keys")
     @classmethod
     def clean_keys(cls, v): return validate_keys(v)
+
+    @model_validator(mode="after")
+    def check_ranks(self):
+        validate_ranks(self.preference_ranks, self.preference_keys)
+        return self
 
 
 class ExistingPreferences(BaseModel):
@@ -105,10 +120,16 @@ class ExistingPreferences(BaseModel):
     no new student, the preferences are added to the existing one."""
     student_id:      str
     preference_keys: list[str] = []
+    preference_ranks: list[int] = []
 
     @field_validator("preference_keys")
     @classmethod
     def clean_keys(cls, v): return validate_keys(v)
+
+    @model_validator(mode="after")
+    def check_ranks(self):
+        validate_ranks(self.preference_ranks, self.preference_keys)
+        return self
 
 
 class ImportConfirmRequest(BaseModel):
@@ -178,6 +199,7 @@ class ImportPreviewRow(BaseModel):
     last_name:      str
     tags:           list[str]
     gender:         Optional[Gender] = None
+    gender_guessed: bool = False                   # gender came from the first name, not the file
     status:         ImportStatus
     status_message: Optional[str] = None           # English; the UI uses status_code + status_params
     status_code:    Optional[str] = None

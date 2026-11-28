@@ -31,17 +31,21 @@ export function groupByClass(assignments: ClassAssignment[], students: Student[]
     .map(([classNumber, members]) => ({ classNumber, members: members.sort((a, b) => key(a).localeCompare(key(b))) }));
 }
 
-/** Together pairs where both students are in this roster (they may be in different classes). */
-export function togetherPairs(binary: BinaryConstraint[], assignments: ClassAssignment[]): [string, string][] {
-  const present = new Set(assignments.map((a) => a.student_id));
+export interface PreferencePair { a: string; b: string; type: BinaryConstraint['type']; met: boolean }
+
+/** Together/separate pairs where both students are in this roster, deduped per type.
+ *  `met` is whether this solution honours it (together → same class, separate → different classes). */
+export function preferencePairs(binary: BinaryConstraint[], assignments: ClassAssignment[]): PreferencePair[] {
+  const classOf = new Map(assignments.map((a) => [a.student_id, a.class_number]));
   const seen = new Set<string>();
-  const out: [string, string][] = [];
+  const out: PreferencePair[] = [];
   for (const c of binary) {
-    if (c.type !== 'together' || !present.has(c.student_a_id) || !present.has(c.student_b_id)) continue;
-    const k = [c.student_a_id, c.student_b_id].sort().join('|');
+    const ca = classOf.get(c.student_a_id), cb = classOf.get(c.student_b_id);
+    if (ca === undefined || cb === undefined) continue;
+    const k = `${c.type}|${[c.student_a_id, c.student_b_id].sort().join('|')}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push([c.student_a_id, c.student_b_id]);
+    out.push({ a: c.student_a_id, b: c.student_b_id, type: c.type, met: c.type === 'together' ? ca === cb : ca !== cb });
   }
   return out;
 }

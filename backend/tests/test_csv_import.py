@@ -142,7 +142,7 @@ def test_plan_resolves_keys_dedupes_and_reports():
     ]
     rows = {"row:0": "new-a", "row:1": "new-b"}
     plan = plan_preference_pairs(owners, rows, {"s-old", "s-other"}, existing_pairs={frozenset(("s-old", "new-b"))})
-    assert {frozenset(p) for p in plan.pairs} == {frozenset(("new-a", "new-b")), frozenset(("new-a", "s-old"))}
+    assert {frozenset((p.a, p.b)) for p in plan.pairs} == {frozenset(("new-a", "new-b")), frozenset(("new-a", "s-old"))}
     assert len(plan.pairs) == 2
     assert [(s.owner, s.target_key, s.reason) for s in plan.skipped] == [
         ("Ana Soto", "row:9", "target_not_imported"), ("Ana Soto", "nope", "unknown_student"),
@@ -153,4 +153,53 @@ def test_plan_resolves_keys_dedupes_and_reports():
 
 def test_plan_counts_rules_added_to_existing_students():
     plan = plan_preference_pairs([PreferenceOwner("s-old", "Old Kid", ["row:0"], existing=True)], {"row:0": "n1"}, {"s-old"}, set())
-    assert plan.pairs == [("s-old", "n1")] and plan.per_existing == {"s-old": 1}
+    assert [(p.a, p.b) for p in plan.pairs] == [("s-old", "n1")] and plan.per_existing == {"s-old": 1}
+
+
+def test_plan_weights_follow_preference_rank():
+    owners = [PreferenceOwner("a", "Ana", ["row:1", "row:2", "row:3", "row:4"], pref_ranks=[1, 2, 3, 4])]
+    rows = {f"row:{i}": f"s{i}" for i in range(1, 5)}
+    plan = plan_preference_pairs(owners, rows, set(), set())
+    assert [(p.b, p.weight) for p in plan.pairs] == [("s1", 6.0), ("s2", 4.0), ("s3", 2.0), ("s4", 1.0)]
+
+
+def test_plan_ranks_default_to_position_and_ambiguous_keys_share_a_rank():
+    rows = {"row:1": "s1", "row:2": "s2", "row:3": "s3"}
+    plan = plan_preference_pairs([PreferenceOwner("a", "Ana", ["row:1", "row:2"])], rows, set(), set())
+    assert [p.weight for p in plan.pairs] == [6.0, 4.0]
+    # Preference 1 was ambiguous and the teacher picked two students: both get the 1st-choice weight.
+    plan = plan_preference_pairs([PreferenceOwner("a", "Ana", ["row:1", "row:2", "row:3"], pref_ranks=[1, 1, 2])], rows, set(), set())
+    assert [p.weight for p in plan.pairs] == [6.0, 6.0, 4.0]
+
+
+def test_plan_mutual_listing_keeps_the_stronger_weight():
+    owners = [
+        PreferenceOwner("a", "Ana", ["row:1", "row:2", "row:9"], pref_ranks=[1, 2, 3]),  # Luis 3rd
+        PreferenceOwner("b", "Luis", ["row:0"], pref_ranks=[1]),                         # Ana 1st
+    ]
+    plan = plan_preference_pairs(owners, {"row:0": "a", "row:1": "c", "row:2": "d", "row:9": "b"}, set(), set())
+    assert {frozenset((p.a, p.b)): p.weight for p in plan.pairs}[frozenset(("a", "b"))] == 6.0
+    assert len(plan.pairs) == 3
+
+
+# --- gender guessed from the first name ----------------------------------------------
+
+def test_gender_guessed_when_no_gender_column():
+    p = preview("Nombre\nSoto Rojas Emma\nPaz Muñoz Agustín\nVera Lagos Kalani\n")
+    assert [(r.gender, r.gender_guessed) for r in p.rows] == [("girl", True), ("boy", True), (None, False)]
+
+
+def test_gender_from_file_wins_and_blank_cells_are_guessed():
+    p = preview("first_name,last_name,gender\nEmma,Soto,boy\nEmma,Paz,\nEmma,Rojas,xyz\n")
+    given, blank, unclear = p.rows
+    assert (given.gender, given.gender_guessed) == ("boy", False)
+    assert (blank.gender, blank.gender_guessed) == ("girl", True)
+    # An unrecognised value is not overwritten by a guess: the teacher sees "Gender unclear".
+    assert (unclear.gender, unclear.gender_guessed, unclear.status) == (None, False, "invalid_gender")
+
+
+def test_guessed_gender_does_not_make_an_existing_twin_differ():
+    existing = [ExistingStudent("s-ana", "Ana", "Soto", None, [])]
+    (ana,) = preview("first_name,last_name\nAna,Soto\n", existing).rows
+    assert ana.status == "duplicate_exact" and ana.existing_student_id == "s-ana"
+
