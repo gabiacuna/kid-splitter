@@ -317,12 +317,26 @@ def _suggest(target: str, index: NameIndex, self_key: Optional[str]) -> list[Can
 # Confirm: turn the teacher's chosen keys into "together" pairs
 # ---------------------------------------------------------------------------
 
+# Weight of the "together" rule by where the classmate was listed: 1st choice 6, 2nd 4, 3rd 2.
+# Anything listed after the third gets the minimum, 1.
+PREFERENCE_RANK_WEIGHTS = {1: 6.0, 2: 4.0, 3: 2.0}
+DEFAULT_PREFERENCE_WEIGHT = 1.0
+
+
+def preference_weight(rank: int) -> float:
+    return PREFERENCE_RANK_WEIGHTS.get(rank, DEFAULT_PREFERENCE_WEIGHT)
+
+
 @dataclass
 class PreferenceOwner:
     key:        str            # student id it resolves to after creation
     display:    str
     pref_keys:  list[str]
     existing:   bool = False   # preferences added to a student who was already in the cohort
+    # 1-based position of each key's preference in the CSV (parallel to pref_keys). Several keys
+    # can share a rank when one ambiguous name resolved to more than one student.
+    # Omitted: rank by position in pref_keys.
+    pref_ranks: Optional[list[int]] = None
 
 
 @dataclass
@@ -333,8 +347,15 @@ class SkippedPreference:
 
 
 @dataclass
+class PlannedPair:
+    a:      str
+    b:      str
+    weight: float
+
+
+@dataclass
 class PairPlan:
-    pairs:            list[tuple[str, str]]
+    pairs:            list[PlannedPair]
     skipped:          list[SkippedPreference]
     per_existing:     dict[str, int]          # existing owner student id -> new pairs
 
@@ -346,14 +367,20 @@ def plan_preference_pairs(
     existing_pairs: set[frozenset[str]],
 ) -> PairPlan:
     """Resolve keys directly — `row:N` to the student created for row N, anything else must
-    be a student of this cohort. Self-pairs are ignored; mutual listings and rules that
-    already exist produce no second rule. Pure, so it's unit-tested without a database."""
-    pairs: list[tuple[str, str]] = []
+    be a student of this cohort. Self-pairs are ignored; rules that already exist produce no
+    second rule. A mutual listing makes one rule, weighted by the higher of the two ranks.
+    Pure, so it's unit-tested without a database."""
+    pairs: list[PlannedPair] = []
     skipped: list[SkippedPreference] = []
     per_existing: dict[str, int] = {}
     seen = set(existing_pairs)
+    planned: dict[frozenset[str], PlannedPair] = {}
     for o in owners:
-        for k in dict.fromkeys(o.pref_keys):  # dedupe, keep order
+        ranks = o.pref_ranks if o.pref_ranks and len(o.pref_ranks) == len(o.pref_keys) else range(1, len(o.pref_keys) + 1)
+        best_rank: dict[str, int] = {}
+        for k, r in zip(o.pref_keys, ranks):  # dedupe, keep order and the best rank
+            best_rank[k] = min(r, best_rank.get(k, r))
+        for k, rank in best_rank.items():
             if k == o.key:
                 continue  # self, by id
             if k.startswith("row:"):
@@ -369,10 +396,15 @@ def plan_preference_pairs(
             if target == o.key:
                 continue
             pair = frozenset((o.key, target))
+            weight = preference_weight(rank)
+            if pair in planned:  # mutual listing: keep one rule, at the stronger weight
+                planned[pair].weight = max(planned[pair].weight, weight)
+                continue
             if pair in seen:
                 continue
             seen.add(pair)
-            pairs.append((o.key, target))
+            planned[pair] = PlannedPair(o.key, target, weight)
+            pairs.append(planned[pair])
             if o.existing:
                 per_existing[o.key] = per_existing.get(o.key, 0) + 1
     return PairPlan(pairs, skipped, per_existing)

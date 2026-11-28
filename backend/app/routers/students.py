@@ -220,14 +220,15 @@ async def import_confirm(
     # Keys come straight from the preview; nothing is re-matched by name here.
     row_to_student = {row_key(row.row_index): s.id for s, row in zip(students, body.students)}
     owners = [
-        PreferenceOwner(s.id, f"{s.first_name} {s.last_name}", row.preference_keys)
+        PreferenceOwner(s.id, f"{s.first_name} {s.last_name}", row.preference_keys, pref_ranks=row.preference_ranks or None)
         for s, row in zip(students, body.students)
     ]
     for ep in body.existing_preferences:
         e = existing.get(ep.student_id)
         if e is None:
             continue  # not this cohort's student: ignore rather than fail the whole import
-        owners.append(PreferenceOwner(e.id, f"{e.first} {e.last}", ep.preference_keys, existing=True))
+        owners.append(PreferenceOwner(e.id, f"{e.first} {e.last}", ep.preference_keys, existing=True,
+                                      pref_ranks=ep.preference_ranks or None))
 
     existing_pairs = {
         frozenset(p) for p in (await db.execute(
@@ -236,14 +237,14 @@ async def import_confirm(
         )).all()
     }
     plan = plan_preference_pairs(owners, row_to_student, set(existing), existing_pairs)
-    for a, b in plan.pairs:
+    for p in plan.pairs:
         db.add(BinaryConstraint(
             cohort_id=cohort.id,
-            student_a_id=a,
-            student_b_id=b,
+            student_a_id=p.a,
+            student_b_id=p.b,
             type="together",
             is_hard=False,
-            weight=1.0,
+            weight=p.weight,
             notes="From CSV import",
         ))
 

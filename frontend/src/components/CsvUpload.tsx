@@ -428,19 +428,28 @@ function PreviewModal({
 
   const confirmMutation = useMutation({
     mutationFn: () => {
-      const keysOf = (r: RowState) => [...new Set(r.prefs.filter((p) => !p.skipped).flatMap((p) => p.chosen))];
+      // Keys in CSV order, each with the 1-based position of its preference (1st choice, 2nd, …),
+      // which the backend turns into the rule's weight.
+      const prefsOf = (r: RowState) => {
+        const ranks = new Map<string, number>();
+        r.prefs.forEach((p, i) => {
+          if (!p.skipped) for (const k of p.chosen) if (!ranks.has(k)) ranks.set(k, i + 1);
+        });
+        return { preference_keys: [...ranks.keys()], preference_ranks: [...ranks.values()] };
+      };
+      const keysOf = (r: RowState) => prefsOf(r).preference_keys;
       const students = included.map((r) => ({
         row_index: r.row_index,
         first_name: r.first_name.trim(),
         last_name: r.last_name.trim(),
         tags: r.tags,
         gender: r.gender ?? null,
-        preference_keys: keysOf(r),
+        ...prefsOf(r),
       }));
       // An exact copy of a cohort student that lists new classmates: add them to that student.
       const existing_preferences = rows
         .filter((r) => !r.include && r.status === 'duplicate_exact' && r.existing_student_id && keysOf(r).length > 0)
-        .map((r) => ({ student_id: r.existing_student_id!, preference_keys: keysOf(r) }));
+        .map((r) => ({ student_id: r.existing_student_id!, ...prefsOf(r) }));
       return api
         .post<ImportConfirmResponse>(`/cohorts/${cohortId}/students/import/confirm`, { students, existing_preferences })
         .then((r) => r.data);
