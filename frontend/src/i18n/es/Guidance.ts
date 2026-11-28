@@ -12,7 +12,6 @@ export default {
   'Between {min} and {max} classes, or worked out from the class size you want.': 'Entre {min} y {max} clases, o se calcula a partir del tamaño deseado.',
   'Between 2 and 4 classes. You can change it when you generate the lists.': 'Entre 2 y 4 clases. Puedes cambiarlo al generar las listas.',
   'Free labels (e.g. “support”) for group rules.': 'Marcas libres (p. ej. «apoyo») para reglas de grupo.',
-  'Lines join “together” pairs; “separate” rules aren’t drawn.': 'Las líneas unen pares «juntos»; «separados» no se dibujan.',
   'Anyone with the link can see it without signing in.': 'Cualquiera con el enlace puede verlo sin iniciar sesión.',
   'Active: it already has class lists. Draft: no class lists yet.': 'Activo: ya tiene listas generadas. Borrador: aún no.',
   'Preferences not met': 'Preferencias sin cumplir',

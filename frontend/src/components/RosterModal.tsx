@@ -5,7 +5,7 @@ import api from '../lib/api';
 import type { BinaryConstraint, Solution, Student, UnaryConstraint } from '../lib/types';
 import { classColor, classColorStyle, classLabel } from '../lib/classes';
 import { variantName } from '../lib/solutions';
-import { groupByClass, togetherPairs } from '../lib/roster';
+import { groupByClass, preferencePairs, type PreferencePair } from '../lib/roster';
 import { layoutMap, MAP_H, MAP_W } from '../lib/preferenceMap';
 import { CollapseIcon, ExpandIcon, SheetIcon } from './Icons';
 import { useT } from '../i18n';
@@ -18,9 +18,12 @@ import { loadErrorMessage } from '../lib/errors';
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
 
+const PAIR_TYPES = ['together', 'separate'] as const;
+type PairType = typeof PAIR_TYPES[number];
+
 function PreferenceMap({ classes, pairs, names }: {
   classes: ReturnType<typeof groupByClass>;
-  pairs: [string, string][];
+  pairs: PreferencePair[];
   names: Map<string, string>;
 }) {
   const t = useT();
@@ -28,46 +31,87 @@ function PreferenceMap({ classes, pairs, names }: {
     () => layoutMap(classes.map((c) => ({ classNumber: c.classNumber, ids: c.members.map((m) => m.studentId) }))),
     [classes],
   );
+  const [shown, setShown] = useState<Record<PairType, boolean>>({ together: true, separate: true });
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [pinned, setPinned] = useState<string | null>(null);
+  const focus = hovered ?? pinned;
+
   const pos = new Map(layout.nodes.map((n) => [n.id, n]));
   const size = layout.nodeRadius * 2;
+  const visible = pairs.filter((p) => shown[p.type]);
+  const counts = { together: pairs.filter((p) => p.type === 'together').length, separate: pairs.filter((p) => p.type === 'separate').length };
+  const focusPairs = focus ? visible.filter((p) => p.a === focus || p.b === focus) : [];
+  const related = new Set(focusPairs.flatMap((p) => [p.a, p.b]));
+  const countLabel = (type: PairType, n: number) => type === 'together'
+    ? (n === 1 ? t('{n} together preference', { n }) : t('{n} together preferences', { n }))
+    : (n === 1 ? t('{n} separate preference', { n }) : t('{n} separate preferences', { n }));
+
   return (
     <div>
-      <div className="pref-map" role="img"
+      <div className={`pref-map${focus ? ' has-focus' : ''}`} role="img"
         aria-label={t('Preference map: {students} in {classes}, {prefs} drawn as lines. The class table lists the same assignments.', {
           students: layout.nodes.length === 1 ? t('{n} student', { n: layout.nodes.length }) : t('{n} students', { n: layout.nodes.length }),
           classes: classes.length === 1 ? t('{n} class', { n: classes.length }) : t('{n} classes', { n: classes.length }),
-          prefs: pairs.length === 1 ? t('{n} together preference', { n: pairs.length }) : t('{n} together preferences', { n: pairs.length }),
+          prefs: `${countLabel('together', counts.together)}, ${countLabel('separate', counts.separate)}`,
         })}>
-        <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} aria-hidden>
+        <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} aria-hidden onMouseLeave={() => setHovered(null)}>
           {layout.clusters.map((c) => (
-            <circle key={c.classNumber} cx={c.x} cy={c.y} r={c.radius + 6} fill={classColor(c.classNumber)} opacity={0.08} />
+            <circle key={c.classNumber} cx={c.x} cy={c.y} r={c.radius + 6} fill={classColor(c.classNumber)} opacity={0.08}
+              onClick={() => setPinned(null)} />
           ))}
-          {pairs.map(([a, b]) => {
-            const p = pos.get(a), q = pos.get(b);
-            return p && q ? (
-              <line key={`${a}-${b}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y}
-                stroke="oklch(55% 0.02 85)" strokeWidth={1.3} opacity={0.4} />
-            ) : null;
+          {visible.map((pair) => {
+            const p = pos.get(pair.a), q = pos.get(pair.b);
+            if (!p || !q) return null;
+            const active = !focus || pair.a === focus || pair.b === focus;
+            return (
+              <line key={`${pair.type}-${pair.a}-${pair.b}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y}
+                className={`pref-line ${pair.type}${pair.met ? '' : ' unmet'}${active ? (focus ? ' active' : '') : ' dimmed'}`} />
+            );
           })}
           {layout.nodes.map((n) => (
-            <circle key={n.id} cx={n.x} cy={n.y} r={layout.nodeRadius} fill={classColor(n.classNumber)} stroke="#fff" strokeWidth={2}>
+            <circle key={n.id} cx={n.x} cy={n.y} r={layout.nodeRadius} fill={classColor(n.classNumber)}
+              className={`pref-node${focus && !related.has(n.id) && n.id !== focus ? ' dimmed' : ''}${n.id === focus ? ' focused' : ''}`}
+              onMouseEnter={() => setHovered(n.id)}
+              onClick={() => setPinned((cur) => (cur === n.id ? null : n.id))}>
               <title>{names.get(n.id)}</title>
             </circle>
           ))}
         </svg>
         {/* HTML overlay, not SVG <text>: per the design handoff. */}
         {layout.nodes.map((n) => (
-          <div key={n.id} className="pref-initials"
+          <div key={n.id} className={`pref-initials${focus && !related.has(n.id) && n.id !== focus ? ' dimmed' : ''}`}
             style={{ left: `${(n.x / MAP_W) * 100}%`, top: `${(n.y / MAP_H) * 100}%`, width: size, fontSize: size < 20 ? 7 : size < 26 ? 8.5 : 10 }}>
             {initials(names.get(n.id) ?? '')}
           </div>
         ))}
       </div>
+      <p className="pref-focus" aria-live="polite">
+        {focus ? (
+          <>
+            <strong>{names.get(focus)}</strong>
+            {focusPairs.length === 0 ? ` — ${t('no preferences shown')}` : focusPairs.map((p) => {
+              const other = p.a === focus ? p.b : p.a;
+              return (
+                <span key={`${p.type}-${other}`} className={`pref-focus-item ${p.type}`}>
+                  {p.type === 'together' ? t('together with {name}', { name: names.get(other) ?? '' }) : t('apart from {name}', { name: names.get(other) ?? '' })}
+                  {' '}{p.met ? '✓' : `✗ ${t('(not met)')}`}
+                </span>
+              );
+            })}
+          </>
+        ) : t('Hover or tap a student to see their preferences.')}
+      </p>
       <div className="pref-legend">
         {classes.map((c) => (
           <span key={c.classNumber}><i style={{ background: classColor(c.classNumber) }} />{classLabel(c.classNumber)}</span>
         ))}
-        <span className="pref-legend-note">{t('— lines show paired preferences ({n})', { n: pairs.length })}</span>
+        {PAIR_TYPES.map((type) => (
+          <button key={type} type="button" className={`pref-toggle ${type}`} aria-pressed={shown[type]}
+            onClick={() => setShown((s) => ({ ...s, [type]: !s[type] }))}>
+            <svg width="22" height="8" aria-hidden><line x1="1" y1="4" x2="21" y2="4" className={`pref-line ${type}`} /></svg>
+            {type === 'together' ? t('Together ({n})', { n: counts.together }) : t('Apart ({n})', { n: counts.separate })}
+          </button>
+        ))}
       </div>
     </div>
   );
@@ -117,7 +161,7 @@ export default function RosterModal({ solution, onClose }: { solution: Solution;
 
   const classes = useMemo(() => groupByClass(solution.class_assignments, students ?? []), [solution, students]);
   const names = useMemo(() => new Map(classes.flatMap((c) => c.members.map((m) => [m.studentId, m.name] as const))), [classes]);
-  const pairs = useMemo(() => togetherPairs(constraints?.binary ?? [], solution.class_assignments), [constraints, solution]);
+  const pairs = useMemo(() => preferencePairs(constraints?.binary ?? [], solution.class_assignments), [constraints, solution]);
 
   return (
     <Modal labelledBy={titleId} onClose={onClose} className={`roster-modal${expanded ? ' expanded' : ''}`} overlayClassName="roster-overlay">
@@ -165,7 +209,7 @@ export default function RosterModal({ solution, onClose }: { solution: Solution;
               <div className="roster-col-head">
                 <h3 className="caps-label">
                   {t('Preference map')}
-                  <HelpTip text={t('Lines join “together” pairs; “separate” rules aren’t drawn.')} />
+                  <HelpTip text={t('Green lines join “together” pairs, red dashed lines “separate” ones. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.')} />
                 </h3>
               </div>
               {constraintsFailed && (
