@@ -59,6 +59,17 @@ for (const [label, key, classes, students] of [['3 classes', 'full', 3, 24], ['2
       minGap = Math.min(minGap, Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) - pts[i][2] * 2);
     expect(minGap).toBeGreaterThan(0); // nodes don't overlap
     await expect(dlg.locator('.pref-legend span:has(i)')).toHaveCount(classes);
+    // Line thickness follows the rule's weight (hard rules thickest).
+    if (together + separate > 0) {
+      const widths = await dlg.locator('.pref-map line.pref-line').evaluateAll((els) =>
+        els.map((e) => parseFloat((e as SVGElement).style.getPropertyValue('--w'))));
+      for (const w of widths) { expect(w).toBeGreaterThanOrEqual(0.8); expect(w).toBeLessThanOrEqual(7.5); }
+    }
+    // Full-screen toggle.
+    await dlg.getByRole('button', { name: 'Full screen' }).click();
+    await expect(dlg.locator('.pref-map-wrap')).toHaveClass(/is-fullscreen/);
+    await dlg.getByRole('button', { name: 'Exit full screen' }).click();
+    await expect(dlg.locator('.pref-map-wrap')).not.toHaveClass(/is-fullscreen/);
 
     await dlg.getByRole('button', { name: 'Collapse' }).click();
     await expect(dlg.locator('.roster-block')).toHaveCount(classes);

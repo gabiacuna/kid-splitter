@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import ResendConfirmation from '../components/ResendConfirmation';
 import AuthShell from '../components/AuthShell';
 import { errorDetail, httpStatus, isNetworkError } from '../lib/errors';
+import { EyeIcon, EyeOffIcon } from '../components/Icons';
 
 interface FieldErrors {
   school_name?: string;
@@ -23,6 +24,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -167,37 +170,59 @@ export default function RegisterPage() {
         </div>
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-password`}>{t('Password')}</label>
-          <input
-            id={`${id}-password`}
-            type="password"
-            required
-            minLength={8}
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onBlur={(e) => handleBlur('password', e.target.value)}
-            disabled={loading}
-            placeholder={t('min 8 characters')}
-            aria-invalid={!!fieldErrors.password}
-            aria-describedby={`${id}-password-hint${fieldErrors.password ? ` ${id}-password-err` : ''}`}
-          />
+          <div className="password-input-wrapper">
+            <input
+              id={`${id}-password`}
+              type={showPassword ? 'text' : 'password'}
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onBlur={(e) => handleBlur('password', e.target.value)}
+              disabled={loading}
+              placeholder={t('min 8 characters')}
+              aria-invalid={!!fieldErrors.password}
+              aria-describedby={`${id}-password-hint${fieldErrors.password ? ` ${id}-password-err` : ''}`}
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? t('Hide password') : t('Show password')}
+              tabIndex={-1}
+            >
+              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
           <span id={`${id}-password-hint`} className="form-hint">{t('At least 8 characters.')}</span>
           {err('password')}
         </div>
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-confirm`}>{t('Confirm password')}</label>
-          <input
-            id={`${id}-confirm`}
-            type="password"
-            required
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            onBlur={(e) => handleBlur('confirm', e.target.value)}
-            disabled={loading}
-            placeholder={t('repeat password')}
-            {...field('confirm')}
-          />
+          <div className="password-input-wrapper">
+            <input
+              id={`${id}-confirm`}
+              type={showConfirm ? 'text' : 'password'}
+              required
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              onBlur={(e) => handleBlur('confirm', e.target.value)}
+              disabled={loading}
+              placeholder={t('repeat password')}
+              {...field('confirm')}
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowConfirm(!showConfirm)}
+              aria-label={showConfirm ? t('Hide password') : t('Show password')}
+              tabIndex={-1}
+            >
+              {showConfirm ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
           {err('confirm')}
         </div>
         {serverError && <span className="form-error" role="alert">{serverError}</span>}

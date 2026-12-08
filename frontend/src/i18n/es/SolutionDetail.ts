@@ -43,9 +43,12 @@ export default {
   'together with {name}': 'junto a {name}',
   'apart from {name}': 'separado de {name}',
   '(not met)': '(no se cumple)',
+  'weight {w}': 'peso {w}',
+  'Full screen': 'Pantalla completa',
+  'Exit full screen': 'Salir de pantalla completa',
   'Hover or tap a student to see their preferences.': 'Pasa el cursor o toca un alumno para ver sus preferencias.',
-  'Green lines join “together” pairs, red dashed lines “separate” ones. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.':
-    'Las líneas verdes unen a los pares “juntos” y las rojas discontinuas a los “separados”. Las líneas tenues son preferencias que esta solución no pudo cumplir. Pasa el cursor o toca un alumno para resaltar las suyas.',
+  'Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are hard rules. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.':
+    'Las líneas verdes unen a los pares “juntos” y las rojas discontinuas a los “separados”. Las líneas más gruesas son preferencias más fuertes; las más gruesas de todas son obligatorias. Las líneas tenues son preferencias que esta solución no pudo cumplir. Pasa el cursor o toca un alumno para resaltar las suyas.',
   'class-list.xlsx': 'lista-de-clase.xlsx',
   'Download failed — try again': 'No se pudo descargar — inténtalo de nuevo',
   'Preparing…': 'Preparando…',

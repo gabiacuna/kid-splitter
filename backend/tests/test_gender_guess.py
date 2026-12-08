@@ -28,3 +28,15 @@ def test_known_names(name, expected):
 @pytest.mark.parametrize("name", ["Alexis", "Ariel", "Kalani", "", "   "])
 def test_ambiguous_or_unknown_names_are_not_guessed(name):
     assert guess_gender(name) is None
+
+
+def test_missing_names_file_disables_guess_instead_of_failing(tmp_path, monkeypatch, caplog):
+    from app.services import gender_guess
+
+    monkeypatch.setattr(gender_guess, "_NAMES_FILE", tmp_path / "missing.csv")
+    gender_guess._name_table.cache_clear()
+    try:
+        assert guess_gender("Emma") is None
+        assert "Gender guess disabled" in caplog.text
+    finally:
+        gender_guess._name_table.cache_clear()

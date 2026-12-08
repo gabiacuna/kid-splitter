@@ -6,6 +6,7 @@ import { useT } from '../i18n';
 import ResendConfirmation from '../components/ResendConfirmation';
 import AuthShell from '../components/AuthShell';
 import { httpStatus, isNetworkError } from '../lib/errors';
+import { EyeIcon, EyeOffIcon } from '../components/Icons';
 
 export default function LoginPage() {
   const t = useT();
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const sessionExpired = !!(location.state as { sessionExpired?: boolean } | null)?.sessionExpired;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -73,18 +75,29 @@ export default function LoginPage() {
         </div>
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-password`}>{t('Password')}</label>
-          <input
-            id={`${id}-password`}
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            disabled={loading}
-            placeholder="••••••••"
-            aria-invalid={!!error}
-            aria-describedby={error ? `${id}-err` : undefined}
-          />
+          <div className="password-input-wrapper">
+            <input
+              id={`${id}-password`}
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={loading}
+              placeholder="••••••••"
+              aria-invalid={!!error}
+              aria-describedby={error ? `${id}-err` : undefined}
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? t('Hide password') : t('Show password')}
+              tabIndex={-1}
+            >
+              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
           {error && <span id={`${id}-err`} className="form-error" role="alert">{error}</span>}
           <Link to="/forgot-password" className="auth-forgot">{t('Forgot your password?')}</Link>
         </div>

@@ -33,4 +33,6 @@ export default {
   // Public share page
   'The teacher may have stopped sharing it or made a new list. Ask them for a new link.': 'Puede que el profesor haya dejado de compartirla o haya hecho una lista nueva. Pídele un enlace nuevo.',
   'Share link': 'Enlace para compartir',
+  'Show password': 'Mostrar contraseña',
+  'Hide password': 'Ocultar contraseña',
 } satisfies Record<string, string>;
