@@ -25,9 +25,10 @@ if gcloud secrets versions access latest --secret DATABASE_URL --project "$PROJE
   exit 1
 fi
 
-# Cloud Run's deterministic URL: https://SERVICE-PROJECT_NUMBER.REGION.run.app
-PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
-APP_URL="${APP_URL:-https://${SERVICE_NAME}-${PROJECT_NUMBER}.${REGION}.run.app}"
+# Public URL used for CORS, password-reset redirects and share links. The custom domain is
+# mapped to this service (see docs/deployment/gcp-supabase.md → "Custom domain"); the
+# run.app URL keeps working too. Override with APP_URL=... to deploy without the domain.
+APP_URL="${APP_URL:-https://kid-splitter.com}"
 
 secret_flags=""
 for s in "${SECRETS[@]}"; do secret_flags+="${s}=${s}:latest,"; done
