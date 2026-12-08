@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { useT } from '../i18n';
 import AuthShell from '../components/AuthShell';
 import { errorDetail, httpStatus, isNetworkError } from '../lib/errors';
+import { EyeIcon, EyeOffIcon } from '../components/Icons';
 
 /** Supabase's recovery link lands here with `#access_token=…&type=recovery` (or `#error=…`). */
 function readRecoveryHash(): { token: string | null; linkError: boolean } {
@@ -24,6 +25,8 @@ export default function ResetPasswordPage() {
   });
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState<{ password?: string; confirm?: string; server?: string }>({});
   const [state, setState] = useState<'idle' | 'saving' | 'done' | 'expired'>(token ? 'idle' : 'expired');
 
@@ -81,17 +84,39 @@ export default function ResetPasswordPage() {
       <form className="auth-form" onSubmit={submit} noValidate>
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-pw`}>{t('New password')}</label>
-          <input id={`${id}-pw`} type="password" autoComplete="new-password" value={password}
-            onChange={(e) => setPassword(e.target.value)} disabled={state === 'saving'}
-            aria-describedby={`${id}-pw-hint${errors.password ? ` ${id}-pw-err` : ''}`} aria-invalid={!!errors.password} />
+          <div className="password-input-wrapper">
+            <input id={`${id}-pw`} type={showPassword ? 'text' : 'password'} autoComplete="new-password" value={password}
+              onChange={(e) => setPassword(e.target.value)} disabled={state === 'saving'}
+              aria-describedby={`${id}-pw-hint${errors.password ? ` ${id}-pw-err` : ''}`} aria-invalid={!!errors.password} />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword(!showPassword)}
+              aria-label={showPassword ? t('Hide password') : t('Show password')}
+              tabIndex={-1}
+            >
+              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
           <span id={`${id}-pw-hint`} className="form-hint">{t('At least 8 characters.')}</span>
           {errors.password && <span id={`${id}-pw-err`} className="form-error" role="alert">{errors.password}</span>}
         </div>
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-confirm`}>{t('Confirm new password')}</label>
-          <input id={`${id}-confirm`} type="password" autoComplete="new-password" value={confirm}
-            onChange={(e) => setConfirm(e.target.value)} disabled={state === 'saving'}
-            aria-invalid={!!errors.confirm} aria-describedby={errors.confirm ? `${id}-confirm-err` : undefined} />
+          <div className="password-input-wrapper">
+            <input id={`${id}-confirm`} type={showConfirm ? 'text' : 'password'} autoComplete="new-password" value={confirm}
+              onChange={(e) => setConfirm(e.target.value)} disabled={state === 'saving'}
+              aria-invalid={!!errors.confirm} aria-describedby={errors.confirm ? `${id}-confirm-err` : undefined} />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowConfirm(!showConfirm)}
+              aria-label={showConfirm ? t('Hide password') : t('Show password')}
+              tabIndex={-1}
+            >
+              {showConfirm ? <EyeOffIcon /> : <EyeIcon />}
+            </button>
+          </div>
           {errors.confirm && <span id={`${id}-confirm-err`} className="form-error" role="alert">{errors.confirm}</span>}
         </div>
         {errors.server && <span className="form-error" role="alert">{errors.server}</span>}

@@ -1,12 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { BinaryConstraint, Solution, Student, UnaryConstraint } from '../lib/types';
 import { classColor, classColorStyle, classLabel } from '../lib/classes';
 import { variantName } from '../lib/solutions';
-import { groupByClass, preferencePairs, type PreferencePair } from '../lib/roster';
+import { groupByClass, pairStrokeWidth, preferencePairs, type PreferencePair } from '../lib/roster';
 import { layoutMap, MAP_H, MAP_W } from '../lib/preferenceMap';
+import { useFullscreen } from '../hooks/useFullscreen';
 import { CollapseIcon, ExpandIcon, SheetIcon } from './Icons';
 import { useT } from '../i18n';
 import { downloadFile } from '../lib/download';
@@ -35,6 +36,7 @@ function PreferenceMap({ classes, pairs, names }: {
   const [hovered, setHovered] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const focus = hovered ?? pinned;
+  const { ref: wrapRef, full, toggleFull } = useFullscreen();
 
   const pos = new Map(layout.nodes.map((n) => [n.id, n]));
   const size = layout.nodeRadius * 2;
@@ -47,7 +49,11 @@ function PreferenceMap({ classes, pairs, names }: {
     : (n === 1 ? t('{n} separate preference', { n }) : t('{n} separate preferences', { n }));
 
   return (
-    <div>
+    <div ref={wrapRef} className={`pref-map-wrap${full ? ' is-fullscreen' : ''}`}
+      style={{ '--map-ratio': MAP_W / MAP_H } as CSSProperties}>
+      <button type="button" className="pill-btn pref-fullscreen" aria-pressed={full} onClick={toggleFull}>
+        {full ? <CollapseIcon /> : <ExpandIcon />}{full ? t('Exit full screen') : t('Full screen')}
+      </button>
       <div className={`pref-map${focus ? ' has-focus' : ''}`} role="img"
         aria-label={t('Preference map: {students} in {classes}, {prefs} drawn as lines. The class table lists the same assignments.', {
           students: layout.nodes.length === 1 ? t('{n} student', { n: layout.nodes.length }) : t('{n} students', { n: layout.nodes.length }),
@@ -65,6 +71,7 @@ function PreferenceMap({ classes, pairs, names }: {
             const active = !focus || pair.a === focus || pair.b === focus;
             return (
               <line key={`${pair.type}-${pair.a}-${pair.b}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y}
+                style={{ '--w': pairStrokeWidth(pair) } as CSSProperties}
                 className={`pref-line ${pair.type}${pair.met ? '' : ' unmet'}${active ? (focus ? ' active' : '') : ' dimmed'}`} />
             );
           })}
@@ -94,6 +101,7 @@ function PreferenceMap({ classes, pairs, names }: {
               return (
                 <span key={`${p.type}-${other}`} className={`pref-focus-item ${p.type}`}>
                   {p.type === 'together' ? t('together with {name}', { name: names.get(other) ?? '' }) : t('apart from {name}', { name: names.get(other) ?? '' })}
+                  {' '}<span className="pref-focus-weight">({p.hard ? t('hard') : t('weight {w}', { w: Math.round(p.weight * 10) / 10 })})</span>
                   {' '}{p.met ? '✓' : `✗ ${t('(not met)')}`}
                 </span>
               );
@@ -209,7 +217,7 @@ export default function RosterModal({ solution, onClose }: { solution: Solution;
               <div className="roster-col-head">
                 <h3 className="caps-label">
                   {t('Preference map')}
-                  <HelpTip text={t('Green lines join “together” pairs, red dashed lines “separate” ones. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.')} />
+                  <HelpTip text={t('Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are hard rules. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.')} />
                 </h3>
               </div>
               {constraintsFailed && (

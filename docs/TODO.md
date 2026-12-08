@@ -2,7 +2,7 @@
 
 Things to do later that aren't planned features yet. Newest first.
 
-- [ ] **Verify the password-reset flow against real Supabase** (added 2026-11-24).
+- [x] **Verify the password-reset flow against real Supabase** (added 2026-11-24).
   "Forgot password" (`POST /auth/forgot-password` → `/reset-password`, see
   `docs/design-review/01-ui-pass.md`) sends Supabase's recovery email with
   `redirect_to=<FRONTEND_URL>/reset-password`. The redirect URL is already on the allow-list in
@@ -20,7 +20,7 @@ Things to do later that aren't planned features yet. Newest first.
   - deleting the account removes both the Supabase user and local cohorts, and signing up again
     with the same email works cleanly.
 
-- [ ] **Check the "Check your email" flow against real Supabase** (added 2026-11-23).
+- [x] **Check the "Check your email" flow against real Supabase** (added 2026-11-23).
   The resend button (`POST /auth/resend-confirmation`, `ResendConfirmation.tsx`) is only
   tested with mocked responses, so no real email has gone through it. Sign up with a fresh
   address and check:

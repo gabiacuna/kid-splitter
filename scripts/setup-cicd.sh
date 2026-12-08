@@ -15,7 +15,7 @@ PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(project
 
 echo "Enabling APIs..."
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  secretmanager.googleapis.com iamcredentials.googleapis.com --project "$PROJECT_ID"
+  secretmanager.googleapis.com iamcredentials.googleapis.com cloudresourcemanager.googleapis.com --project "$PROJECT_ID"
 
 echo "Service account ${SA_EMAIL}..."
 gcloud iam service-accounts describe "$SA_EMAIL" --project "$PROJECT_ID" >/dev/null 2>&1 \
