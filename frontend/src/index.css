@@ -179,7 +179,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   padding: 0 24px 80px;
 }
 
-/* Site footer ("buy me a coffee") */
+/* Site footer (tip jar) */
 .site-footer {
   margin-top: auto;
   display: flex;
@@ -193,7 +193,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   font-size: 12.5px;
   text-align: center;
 }
-.coffee-btn {
+.tip-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -205,9 +205,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   font-size: 13px;
   transition: box-shadow 0.15s;
 }
-.coffee-btn .material-symbols-outlined { font-size: 18px; }
-.coffee-btn:hover { box-shadow: 0 0 0 3px oklch(78% 0.14 75 / 0.35); }
-.coffee-btn:focus-visible { outline: 2px solid var(--warn-border); outline-offset: 2px; }
+.tip-btn:hover { box-shadow: 0 0 0 3px oklch(78% 0.14 75 / 0.35); }
+.tip-btn:focus-visible { outline: 2px solid var(--warn-border); outline-offset: 2px; }
 
 /* Nav */
 .nav {
