@@ -14,6 +14,7 @@ import AccountDeletedPage from './pages/AccountDeletedPage'
 import { LanguageProvider } from './i18n'
 import ErrorBoundary from './components/ErrorBoundary'
 import ConnectionBanner from './components/ConnectionBanner'
+import Footer from './components/Footer'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 
@@ -55,6 +56,7 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/cohorts" replace />} />
               </Routes>
               </ErrorBoundary>
+              <Footer />
             </LanguageProvider>
           </ToastProvider>
         </AuthProvider>

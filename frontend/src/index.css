@@ -165,6 +165,35 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   padding: 0 24px 80px;
 }
 
+/* Site footer ("buy me a coffee") */
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+  padding: 20px 24px 28px;
+  border-top: 1.5px solid var(--border);
+  color: var(--text3);
+  font-size: 12.5px;
+  text-align: center;
+}
+.coffee-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: var(--warn);
+  color: var(--warn-text);
+  font-weight: 600;
+  font-size: 13px;
+  transition: box-shadow 0.15s;
+}
+.coffee-btn .material-symbols-outlined { font-size: 18px; }
+.coffee-btn:hover { box-shadow: 0 0 0 3px oklch(78% 0.14 75 / 0.35); }
+.coffee-btn:focus-visible { outline: 2px solid var(--warn-border); outline-offset: 2px; }
+
 /* Nav */
 .nav {
   position: sticky;
