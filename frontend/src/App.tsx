@@ -40,6 +40,7 @@ export default function App() {
           <ToastProvider>
             <LanguageProvider>
               <ConnectionBanner />
+              <div className="app-body">
               <ErrorBoundary>
               <Routes>
                 <Route path="/" element={<Navigate to="/cohorts" replace />} />
@@ -56,6 +57,7 @@ export default function App() {
                 <Route path="*" element={<Navigate to="/cohorts" replace />} />
               </Routes>
               </ErrorBoundary>
+              </div>
               <Footer />
             </LanguageProvider>
           </ToastProvider>
