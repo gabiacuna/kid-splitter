@@ -2,6 +2,13 @@
 
 Things to do later that aren't planned features yet. Newest first.
 
+- [ ] **Move production to `kid-splitter.com`** (added 2026-12-08).
+  `deploy.sh` now defaults `APP_URL` to `https://kid-splitter.com`. Before the next deploy to
+  `main`, finish the steps in `docs/deployment/gcp-supabase.md` → "Custom domain", and in
+  Supabase → Authentication → URL Configuration set the Site URL to `https://kid-splitter.com`
+  and add `https://kid-splitter.com/reset-password` to Redirect URLs. Then check that login,
+  password reset and a share link all work on the new domain.
+
 - [x] **Verify the password-reset flow against real Supabase** (added 2026-11-24).
   "Forgot password" (`POST /auth/forgot-password` → `/reset-password`, see
   `docs/design-review/01-ui-pass.md`) sends Supabase's recovery email with
