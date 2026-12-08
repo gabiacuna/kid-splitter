@@ -179,7 +179,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   padding: 0 24px 80px;
 }
 
-/* Site footer ("buy me a coffee") */
+/* Site footer (tip jar) */
 .site-footer {
   margin-top: auto;
   display: flex;
@@ -193,7 +193,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   font-size: 12.5px;
   text-align: center;
 }
-.coffee-btn {
+.tip-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -205,9 +205,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   font-size: 13px;
   transition: box-shadow 0.15s;
 }
-.coffee-btn .material-symbols-outlined { font-size: 18px; }
-.coffee-btn:hover { box-shadow: 0 0 0 3px oklch(78% 0.14 75 / 0.35); }
-.coffee-btn:focus-visible { outline: 2px solid var(--warn-border); outline-offset: 2px; }
+.tip-btn:hover { box-shadow: 0 0 0 3px oklch(78% 0.14 75 / 0.35); }
+.tip-btn:focus-visible { outline: 2px solid var(--warn-border); outline-offset: 2px; }
 
 /* Nav */
 .nav {
@@ -915,7 +914,7 @@ input[type='range'] {
   padding: 14px 16px;
   margin-bottom: 10px;
 }
-.constraint-row.unary { grid-template-columns: 1fr 1fr 170px 120px 120px 36px; }
+.constraint-row.unary { grid-template-columns: 1fr 1fr 120px 120px 36px; }
 .constraint-row select { width: 100%; min-width: 0; }
 .constraint-row.incomplete { border-style: dashed; }
 .constraint-row.conflict { border-color: var(--warn-border); background: oklch(97% 0.04 88); }
@@ -998,8 +997,8 @@ input[type='range'] {
 .advanced-constraints { margin-top: 28px; }
 .advanced-constraints summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--text2); padding: 6px 0; }
 .advanced-hint { font-size: 12.5px; color: var(--text3); margin: 4px 0 12px; }
-.unary-params { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text3); }
-.unary-params input[type='text'] { width: 80px; }
+.unary-params { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
+.constraint-row .unary-params select { width: auto; min-width: 160px; max-width: 100%; }
 .unary-params input[type='number'] { width: 56px; }
 
 @media (max-width: 640px) {

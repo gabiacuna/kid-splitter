@@ -88,3 +88,14 @@ export function EyeOffIcon({ size = 18 }: IconProps) {
     </svg>
   );
 }
+
+export function TipJarIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      <rect x="7" y="2.5" width="10" height="3" rx="1" />
+      <path d="M8.5 5.5v1.3C6.4 7.8 5 9.6 5 11.8V19a2.5 2.5 0 0 0 2.5 2.5h9A2.5 2.5 0 0 0 19 19v-7.2c0-2.2-1.4-4-3.5-5V5.5" />
+      <path d="M14 12.3h-2.6a1.35 1.35 0 0 0 0 2.7h1.2a1.35 1.35 0 0 1 0 2.7H10M12 11v1.3M12 17.7V19" />
+    </svg>
+  );
+}

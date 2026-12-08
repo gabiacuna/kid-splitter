@@ -97,7 +97,7 @@ Migrations are **opt-in** and off by default. `backend/alembic/env.py` reads `DA
   ```
   Alternatively, deploy with `RUN_MIGRATIONS=true` and the port-5432 `DATABASE_URL` for that run.
 - In **Supabase Dashboard → Authentication → URL Configuration**:
-  - Set **Site URL** to the Cloud Run service URL (`https://kid-splitter-<hash>-uc.a.run.app`).
+  - Set **Site URL** to `https://kid-splitter.com`.
   - Under **Redirect URLs**, add `<FRONTEND_URL>/reset-password` (the production URL, and `http://localhost:5173/reset-password` for local dev). Without it the password-reset email links to the Site URL instead of the reset page.
 
 ### 2. Cloud Run Service Settings (Always-Free Tier eligible)
@@ -113,8 +113,27 @@ Migrations are **opt-in** and off by default. `backend/alembic/env.py` reads `DA
   - `SUPABASE_SECRET_KEY=<service-role-or-secret-key>` (stored in GCP Secret Manager)
   - `DATABASE_URL=postgresql+asyncpg://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:6543/postgres` (stored in GCP Secret Manager; use port `5432` when `RUN_MIGRATIONS=true`)
   - `RUN_MIGRATIONS=false` (optional; set to `true` only for a deploy that should apply migrations at startup)
-  - `FRONTEND_URL=https://kid-splitter-<hash>-uc.a.run.app`
-  - `SHARE_BASE_URL=https://kid-splitter-<hash>-uc.a.run.app`
+  - `FRONTEND_URL=https://kid-splitter.com`
+  - `SHARE_BASE_URL=https://kid-splitter.com`
+  - `deploy.sh` sets both from `APP_URL` (default `https://kid-splitter.com`).
+
+### Custom domain (`kid-splitter.com`)
+
+The domain is registered at Cloudflare Registrar, so Cloudflare also hosts its DNS. Cloud Run serves it through a **domain mapping** (free, Google-managed TLS certificate). This avoids a Global Load Balancer, which would cost about $18/month.
+
+1. Verify ownership once, as the Google account that runs `gcloud`: `gcloud domains verify kid-splitter.com`. Search Console asks for a `TXT` record. Add it in Cloudflare → DNS.
+2. Create the mapping:
+   ```bash
+   gcloud beta run domain-mappings create --service kid-splitter --domain kid-splitter.com \
+     --region us-central1 --project kid-splitter-prod
+   gcloud beta run domain-mappings describe --domain kid-splitter.com \
+     --region us-central1 --project kid-splitter-prod   # lists the A/AAAA records to add
+   ```
+3. Add every `A` and `AAAA` record from `resourceRecords` in Cloudflare with the name `@`, and set **Proxy status: DNS only** (grey cloud). If the records are proxied, Google can't issue or renew the certificate.
+4. `www`: add a proxied `A` record `www → 192.0.2.1`, plus a Cloudflare **Redirect Rule** that sends `www.kid-splitter.com/*` to `https://kid-splitter.com/${1}` (301).
+5. Wait until `describe` shows `CertificateProvisioned: True` (15 minutes to 24 hours). After that, deploy with the new `APP_URL`.
+
+The `run.app` URL keeps working. Cloud Scheduler can keep pinging it.
 
 ### 3. Cloud Scheduler Keep-Alive (Prevents Supabase 7-day pause)
 - Create a single Cloud Scheduler HTTP job (Always Free tier includes 3 jobs/month):

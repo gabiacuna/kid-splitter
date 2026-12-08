@@ -293,34 +293,47 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
     useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey));
   const needsParam = needsTagParam(c.type);
   const t = useT();
-  const UNARY_LABELS: Record<UnaryConstraint['type'], string> = {
+  // Tags offered are the ones already on students in this cohort, plus the rule's
+  // current tag so a rule saved before that tag was removed still shows it.
+  const tagOptions = useMemo(() => {
+    const set = new Set(students.flatMap((s) => s.tags));
+    if (c.tag) set.add(c.tag);
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [students, c.tag]);
+  // max_conflict_peers behaves exactly like max_flagged_peers in the solver, so it's
+  // no longer offered; rules already saved with it display as "Limit a tag".
+  const UNARY_LABELS: Partial<Record<UnaryConstraint['type'], string>> = {
     small_class: t('Prefers a smaller class'),
     large_class: t('Prefers a larger class'),
-    max_flagged_peers: t('Limit classmates with tag'),
-    max_conflict_peers: t('Limit conflict-tagged classmates'),
+    max_flagged_peers: t('Limit a tag'),
   };
+  const shownType = c.type === 'max_conflict_peers' ? 'max_flagged_peers' : c.type;
   return (
     <div className={`constraint-row unary${incomplete ? ' incomplete' : ''}`}>
       <StudentSelect label={t('Student')} value={c.student_id} onChange={(v) => update({ student_id: v })} students={students} />
-      <select value={c.type} aria-label={t('Rule')} onChange={(e) => update({ type: e.target.value as UnaryConstraint['type'] })}>
+      <select value={shownType} aria-label={t('Rule')} onChange={(e) => update({ type: e.target.value as UnaryConstraint['type'] })}>
         {Object.entries(UNARY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
-      {needsParam ? (
+      <HardCheckbox checked={c.is_hard} onChange={(v) => update({ is_hard: v })} />
+      <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard} />
+      <DeleteControl onDelete={handleDelete} busy={deleting} />
+      {needsParam && (
         <div className="unary-params">
-          <input
-            type="text" placeholder={t('tag')} aria-label={t('Tag')} value={c.tag ?? ''} maxLength={30}
-            onChange={(e) => update({ tag: e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, '') })}
-          />
-          <span>{t('max')}</span>
+          <span>{t('At most')}</span>
           <input
             type="number" min={0} aria-label={t('Maximum in class')} value={c.parameter ?? ''}
             onChange={(e) => update({ parameter: e.target.value === '' ? null : Math.max(0, parseInt(e.target.value) || 0) })}
           />
+          <span>{t('classmates with the tag')}</span>
+          <select
+            aria-label={t('Tag')} value={c.tag ?? ''} disabled={tagOptions.length === 0}
+            onChange={(e) => update({ tag: e.target.value || null })}
+          >
+            <option value="">{tagOptions.length === 0 ? t('No tags yet') : t('Select tag…')}</option>
+            {tagOptions.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+          </select>
         </div>
-      ) : <div />}
-      <HardCheckbox checked={c.is_hard} onChange={(v) => update({ is_hard: v })} />
-      <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard} />
-      <DeleteControl onDelete={handleDelete} busy={deleting} />
+      )}
       {incomplete && <span className="row-hint">{needsParam ? t('Choose a student, a tag and a maximum — it saves once complete.') : t('Choose a student — it saves once complete.')}</span>}
       {error && <span className="form-error row-hint">{error}</span>}
     </div>
