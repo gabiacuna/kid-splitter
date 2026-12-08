@@ -31,21 +31,44 @@ export function groupByClass(assignments: ClassAssignment[], students: Student[]
     .map(([classNumber, members]) => ({ classNumber, members: members.sort((a, b) => key(a).localeCompare(key(b))) }));
 }
 
-export interface PreferencePair { a: string; b: string; type: BinaryConstraint['type']; met: boolean }
+export interface PreferencePair {
+  a: string; b: string; type: BinaryConstraint['type']; met: boolean;
+  /** Strongest weight among the rules for this pair (0.1–10). */
+  weight: number;
+  /** Any rule for this pair is hard. */
+  hard: boolean;
+}
 
-/** Together/separate pairs where both students are in this roster, deduped per type.
+/** Together/separate pairs where both students are in this roster, deduped per type
+ *  (duplicates keep the strongest weight, and count as hard if any is).
  *  `met` is whether this solution honours it (together → same class, separate → different classes). */
 export function preferencePairs(binary: BinaryConstraint[], assignments: ClassAssignment[]): PreferencePair[] {
   const classOf = new Map(assignments.map((a) => [a.student_id, a.class_number]));
-  const seen = new Set<string>();
+  const seen = new Map<string, PreferencePair>();
   const out: PreferencePair[] = [];
   for (const c of binary) {
     const ca = classOf.get(c.student_a_id), cb = classOf.get(c.student_b_id);
     if (ca === undefined || cb === undefined) continue;
     const k = `${c.type}|${[c.student_a_id, c.student_b_id].sort().join('|')}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push({ a: c.student_a_id, b: c.student_b_id, type: c.type, met: c.type === 'together' ? ca === cb : ca !== cb });
+    const prev = seen.get(k);
+    if (prev) {
+      prev.weight = Math.max(prev.weight, c.weight);
+      prev.hard ||= c.is_hard;
+      continue;
+    }
+    const pair: PreferencePair = {
+      a: c.student_a_id, b: c.student_b_id, type: c.type, met: c.type === 'together' ? ca === cb : ca !== cb,
+      weight: c.weight, hard: c.is_hard,
+    };
+    seen.set(k, pair);
+    out.push(pair);
   }
   return out;
+}
+
+/** Line thickness (SVG units) for a pair on the preference map: ~1–6.5 by weight, hard rules thickest. */
+export function pairStrokeWidth(pair: Pick<PreferencePair, 'weight' | 'hard'>): number {
+  if (pair.hard) return 7.5;
+  const w = Math.min(10, Math.max(0.1, pair.weight));
+  return 0.8 + (w / 10) * 5.7;
 }

@@ -385,6 +385,33 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   color: var(--text3);
 }
 
+.password-input-wrapper {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 0;
+}
+.password-input-wrapper input {
+  flex: 1;
+  padding-right: 36px;
+}
+.password-toggle {
+  position: absolute;
+  right: 8px;
+  background: none;
+  border: none;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text3);
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.password-toggle:hover {
+  color: var(--text2);
+}
+
 /* Modal */
 .modal-overlay {
   position: fixed;
@@ -1096,11 +1123,11 @@ input[type='range'] {
 .pref-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .pref-legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .pref-map { --pref-together: oklch(55% 0.15 150); --pref-separate: oklch(55% 0.19 27); }
-.pref-line { stroke-width: 1.8; opacity: 0.7; stroke-linecap: round; transition: opacity 0.15s, stroke-width 0.15s; animation: pref-line-in 0.35s ease-out; }
+.pref-line { stroke-width: var(--w, 1.8); opacity: 0.7; stroke-linecap: round; transition: opacity 0.15s, stroke-width 0.15s; animation: pref-line-in 0.35s ease-out; }
 .pref-line.together { stroke: var(--pref-together, oklch(55% 0.15 150)); }
 .pref-line.separate { stroke: var(--pref-separate, oklch(55% 0.19 27)); stroke-dasharray: 5 4; }
 .pref-line.unmet { opacity: 0.35; }
-.pref-line.active { stroke-width: 3; opacity: 1; }
+.pref-line.active { stroke-width: calc(var(--w, 2) * 1.25 + 0.8); opacity: 1; }
 .pref-line.dimmed { opacity: 0.08; }
 @keyframes pref-line-in { from { opacity: 0; } }
 .pref-node { stroke: #fff; stroke-width: 2; cursor: pointer; transition: opacity 0.15s, stroke-width 0.15s; }
@@ -1119,6 +1146,20 @@ input[type='range'] {
 .pref-toggle .pref-line { animation: none; opacity: 1; stroke-width: 2.5; }
 .pref-toggle.together { --pref-together: oklch(55% 0.15 150); }
 .pref-toggle.separate { --pref-separate: oklch(55% 0.19 27); }
+.pref-map-wrap { position: relative; }
+.pref-fullscreen { position: absolute; top: -40px; right: 0; z-index: 1; }
+.pref-focus-weight { opacity: 0.75; }
+.pref-map-wrap.is-fullscreen, .pref-map-wrap:fullscreen {
+  position: fixed; inset: 0; z-index: 1000; background: var(--card, #fff);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 56px 24px 20px; overflow: auto;
+}
+.pref-map-wrap.is-fullscreen .pref-fullscreen, .pref-map-wrap:fullscreen .pref-fullscreen { top: 14px; right: 18px; }
+/* Fit the square-ish map to the viewport; initials are %-positioned, so keep the aspect ratio. */
+.pref-map-wrap.is-fullscreen .pref-map, .pref-map-wrap:fullscreen .pref-map {
+  width: min(100%, calc((100vh - 170px) * var(--map-ratio, 1)));
+}
+.pref-map-wrap.is-fullscreen .pref-focus, .pref-map-wrap:fullscreen .pref-focus,
+.pref-map-wrap.is-fullscreen .pref-legend, .pref-map-wrap:fullscreen .pref-legend { justify-content: center; font-size: 14px; }
 .roster-fullpage { flex-basis: 100%; margin: 0; font-size: 13.5px; }
 @media (max-width: 640px) {
   .roster-overlay { padding: 12px; }
