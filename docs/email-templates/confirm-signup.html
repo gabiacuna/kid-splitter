@@ -1,0 +1,75 @@
+<!--
+  Supabase → Authentication → Emails → Templates → "Confirm sign up"
+  Subject: Confirma tu correo · Confirm your email — kid splitter
+
+  Paste everything below this comment into the "Message body" field.
+  Bilingual on purpose: the app's language lives in the browser (localStorage),
+  so the email can't know which one the user picked. Spanish first (app default).
+  Colours are the app's oklch tokens converted to hex (email clients don't support oklch).
+-->
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Confirma tu correo</title>
+  </head>
+  <body style="margin:0; padding:0; background:#f9f5ec;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f9f5ec;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+                 style="max-width:480px; background:#ffffff; border:1px solid #e2ded5; border-radius:14px;">
+            <tr>
+              <td style="padding:32px 32px 8px; font-family:'Plus Jakarta Sans', Helvetica, Arial, sans-serif; color:#1f1a10;">
+                <p style="margin:0 0 24px; font-size:15px; font-weight:700; color:#008880;">kid splitter</p>
+
+                <h1 style="margin:0 0 12px; font-size:22px; line-height:1.3; font-weight:700;">Confirma tu correo</h1>
+                <p style="margin:0 0 24px; font-size:15px; line-height:1.6;">
+                  Hola. Gracias por registrarte.
+                  Confirma tu dirección de correo para activar tu cuenta y empezar a armar los cursos.
+                </p>
+
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+                  <tr>
+                    <td style="border-radius:8px; background:#008880;">
+                      <a href="{{ .ConfirmationURL }}"
+                         style="display:inline-block; padding:12px 24px; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none; border-radius:8px;">
+                        Confirmar correo
+                      </a>
+                    </td>
+                  </tr>
+                </table>
+
+                <p style="margin:0 0 24px; font-size:13px; line-height:1.6; color:#686357;">
+                  Si el enlace expiró, inicia sesión con tu correo y pide uno nuevo.
+                  Si no creaste una cuenta, puedes ignorar este correo.
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:20px 32px 28px; border-top:1px solid #e2ded5; font-family:'Plus Jakarta Sans', Helvetica, Arial, sans-serif; color:#686357;">
+                <p style="margin:0 0 8px; font-size:14px; line-height:1.6; color:#1f1a10; font-weight:600;">Confirm your email</p>
+                <p style="margin:0 0 12px; font-size:13px; line-height:1.6;">
+                  Thanks for signing up. Confirm your email address to activate your account:
+                  <a href="{{ .ConfirmationURL }}" style="color:#00655e;">confirm email</a>.
+                  If the link has expired, log in with your email and request a new one.
+                  If you didn't create an account, you can ignore this email.
+                </p>
+                <p style="margin:0; font-size:12px; line-height:1.6; word-break:break-all;">
+                  ¿El botón no funciona? / Button not working? Copia este enlace / Copy this link:<br>
+                  <a href="{{ .ConfirmationURL }}" style="color:#00655e;">{{ .ConfirmationURL }}</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+
+          <p style="margin:16px 0 0; font-family:'Plus Jakarta Sans', Helvetica, Arial, sans-serif; font-size:12px; color:#686357;">
+            <a href="{{ .SiteURL }}" style="color:#686357;">kid-splitter.com</a>
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
