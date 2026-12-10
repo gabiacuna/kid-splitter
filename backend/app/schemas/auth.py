@@ -1,8 +1,13 @@
-from pydantic import BaseModel, EmailStr, field_validator
+from typing import Annotated, Optional
+
+from pydantic import AfterValidator, BaseModel, EmailStr, field_validator
+
+# Supabase stores emails lowercased; the local profile must use the same key.
+Email = Annotated[EmailStr, AfterValidator(lambda v: v.lower())]
 
 
 class RegisterRequest(BaseModel):
-    email:       EmailStr
+    email:       Email
     password:    str
     school_name: str
 
@@ -11,6 +16,8 @@ class RegisterRequest(BaseModel):
     def password_strength(cls, v: str) -> str:
         if len(v) < 8:
             raise ValueError("Password must be at least 8 characters")
+        if len(v) > 256:
+            raise ValueError("Password must be at most 256 characters")
         return v
 
     @field_validator("school_name")
@@ -25,11 +32,11 @@ class RegisterRequest(BaseModel):
 
 
 class ResendRequest(BaseModel):
-    email: EmailStr
+    email: Email
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    email: Email
 
 
 class ResetPasswordRequest(BaseModel):
@@ -48,12 +55,21 @@ class ResetPasswordRequest(BaseModel):
     def password_strength(cls, v: str) -> str:
         if len(v) < 8:
             raise ValueError("Password must be at least 8 characters")
+        if len(v) > 256:
+            raise ValueError("Password must be at most 256 characters")
         return v
 
 
 class LoginRequest(BaseModel):
-    email:    EmailStr
+    email:    Email
     password: str
+
+    @field_validator("password")
+    @classmethod
+    def password_size(cls, v: str) -> str:
+        if not v or len(v) > 256:
+            raise ValueError("invalid password")
+        return v
 
 
 class TeacherOut(BaseModel):
@@ -68,7 +84,10 @@ class AuthResponse(BaseModel):
     teacher: TeacherOut
 
 
-class RegisterResponse(AuthResponse):
+class RegisterResponse(BaseModel):
     # True when Supabase sent a confirmation email (no session yet); False when the
     # account is usable immediately and auth cookies were set.
     needs_confirmation: bool
+    # Only set when the account is usable now. Otherwise the profile is created at the
+    # first login, once the email has been confirmed.
+    teacher: Optional[TeacherOut] = None

@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,6 +14,34 @@ from .limiter import limiter
 from .routers import account, auth, cohorts, students, constraints, solve, share
 
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
+IS_PRODUCTION = os.environ.get("ENV") == "production"
+
+# The SPA loads only its own bundle plus Google Fonts (index.html, index.css). React sets
+# inline style attributes, hence 'unsafe-inline' for styles only, never for scripts.
+CONTENT_SECURITY_POLICY = "; ".join([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+])
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+    "X-Frame-Options": "DENY",
+    "X-Content-Type-Options": "nosniff",
+    # Share links carry their token in the path: never send it to other sites.
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+}
+if IS_PRODUCTION:
+    SECURITY_HEADERS["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
 
 def _resolve_static_dir() -> Path | None:
@@ -31,6 +59,21 @@ def _resolve_static_dir() -> Path | None:
 app = FastAPI(title="Kid Splitter API")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if request.url.path.startswith(("/share/", "/api/share/")):
+        # Class lists of children: keep shared pages out of search engines.
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 app.add_middleware(
     CORSMiddleware,

@@ -1,5 +1,5 @@
 import re
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional, Literal
 from datetime import datetime
 
@@ -15,7 +15,7 @@ class BinaryConstraintCreate(BaseModel):
     type:         BINARY_TYPES
     is_hard:      bool = False
     weight:       float = 1.0
-    notes:        Optional[str] = None
+    notes:        Optional[str] = Field(default=None, max_length=1000)
 
     @field_validator("weight")
     @classmethod
@@ -37,7 +37,7 @@ class BinaryConstraintUpdate(BaseModel):
     type:    Optional[BINARY_TYPES] = None
     is_hard: Optional[bool] = None
     weight:  Optional[float] = None
-    notes:   Optional[str] = None
+    notes:   Optional[str] = Field(default=None, max_length=1000)
 
     @field_validator("weight")
     @classmethod

@@ -2,7 +2,7 @@ import os
 import httpx
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from ..db import get_db
 from ..dependencies import current_teacher
@@ -12,6 +12,7 @@ from ..schemas.auth import (
     RegisterRequest, LoginRequest, ResendRequest, AuthResponse, RegisterResponse, TeacherOut,
     ForgotPasswordRequest, ResetPasswordRequest,
 )
+from ..services import login_throttle
 from ..services.supabase_auth import (
     Session, login_outcome, recover_outcome, resend_outcome, reset_password_outcome, signup_outcome,
 )
@@ -47,44 +48,59 @@ def _set_auth_cookies(response: Response, session: Session) -> None:
     response.set_cookie("refresh_token", session.refresh_token, max_age=604800, **_COOKIE_OPTS)
 
 
-@router.post("/register", response_model=RegisterResponse, status_code=201)
-async def register(body: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db)):
-    if await db.scalar(select(Teacher).where(Teacher.email == body.email)):
-        raise HTTPException(status_code=409, detail="An account with this email already exists")
+async def get_or_create_teacher(db: AsyncSession, email: str, school_name: str) -> Teacher:
+    """The local profile for a Supabase account, created on first use. Matched without
+    case so profiles saved before emails were lowercased still resolve."""
+    teacher = await db.scalar(select(Teacher).where(func.lower(Teacher.email) == email.lower()))
+    if not teacher:
+        teacher = Teacher(email=email.lower(), school_name=school_name)
+        db.add(teacher)
+        await db.commit()
+        await db.refresh(teacher)
+    return teacher
 
-    # Supabase first: the local profile is only created once the auth account really exists.
+
+@router.post("/register", response_model=RegisterResponse, status_code=201)
+@limiter.limit("10/hour")
+async def register(request: Request, body: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db)):
+    # No local check or profile before Supabase answers. Creating the profile for an
+    # unconfirmed sign-up let anyone claim a teacher's email before they did, and a local
+    # "already exists" told anyone which emails have accounts. Supabase decides; the
+    # profile is created now only if the account is usable now, else at first login.
     status, data = await _supabase_post(
         "/auth/v1/signup",
         {"email": body.email, "password": body.password, "data": {"school_name": body.school_name}},
     )
     session = signup_outcome(status, data)
+    if not session:
+        return RegisterResponse(needs_confirmation=True)
 
-    teacher = Teacher(email=body.email, school_name=body.school_name)
-    db.add(teacher)
-    await db.commit()
-    await db.refresh(teacher)
-
-    if session:
-        _set_auth_cookies(response, session)
-    return RegisterResponse(teacher=TeacherOut.model_validate(teacher), needs_confirmation=session is None)
+    teacher = await get_or_create_teacher(db, body.email, body.school_name)
+    _set_auth_cookies(response, session)
+    return RegisterResponse(teacher=TeacherOut.model_validate(teacher), needs_confirmation=False)
 
 
 @router.post("/login", response_model=AuthResponse)
-async def login(body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+@limiter.limit("20/minute")
+async def login(request: Request, body: LoginRequest, response: Response, db: AsyncSession = Depends(get_db)):
+    if login_throttle.is_locked(body.email):
+        raise HTTPException(status_code=429, detail="Too many attempts — try again later")
     status, data = await _supabase_post(
         "/auth/v1/token?grant_type=password", {"email": body.email, "password": body.password},
     )
-    session, user = login_outcome(status, data)
+    try:
+        session, user = login_outcome(status, data)
+    except HTTPException as e:
+        if e.status_code == 401:
+            login_throttle.record_failure(body.email)
+        raise
+    login_throttle.clear(body.email)
 
-    # The profile row may be missing (e.g. local DB recreated) — Supabase already vouched
-    # for this person, so recreate it from the school name stored at sign-up.
-    teacher = await db.scalar(select(Teacher).where(Teacher.email == body.email))
-    if not teacher:
-        school = (user.get("user_metadata") or {}).get("school_name") or ""
-        teacher = Teacher(email=body.email, school_name=school)
-        db.add(teacher)
-        await db.commit()
-        await db.refresh(teacher)
+    # The profile may not exist yet (first login after confirming the email, or the local
+    # DB was recreated): Supabase vouched for this person, so create it from the school
+    # name stored at sign-up.
+    school = (user.get("user_metadata") or {}).get("school_name") or ""
+    teacher = await get_or_create_teacher(db, body.email, school)
 
     _set_auth_cookies(response, session)
     return AuthResponse(teacher=TeacherOut.model_validate(teacher))
@@ -149,7 +165,19 @@ async def refresh(response: Response, refresh_token: str | None = Cookie(default
 
 
 @router.post("/logout")
-async def logout(response: Response, teacher: Teacher = Depends(current_teacher)):
+async def logout(response: Response, access_token: str | None = Cookie(default=None)):
+    """Clear the cookies and end the session at Supabase, so a copied refresh token stops
+    working too. Works with an expired access token; the revoke is best effort."""
+    if access_token:
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                await client.post(
+                    f"{SUPABASE_URL}/auth/v1/logout",
+                    params={"scope": "local"},
+                    headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {access_token}"},
+                )
+        except httpx.HTTPError:
+            pass
     response.set_cookie("access_token", "", max_age=0, **_COOKIE_OPTS)
     response.set_cookie("refresh_token", "", max_age=0, **_COOKIE_OPTS)
     return {"detail": "Logged out"}
