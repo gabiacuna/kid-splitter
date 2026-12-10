@@ -155,4 +155,17 @@ One-time setup, from a machine with `gcloud` and `gh` logged in (project owner a
 
 It enables the required APIs, creates the `github-deployer` service account with the roles `deploy.sh` needs, creates a Workload Identity pool and provider limited to this repository, then creates the `production` environment and sets `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` and `GCP_PROJECT_ID` on it. Re-running it is safe. Override defaults with `PROJECT_ID`, `REPO`, `POOL`, `PROVIDER`, `SA_NAME`.
 
+### Dev service: deploy on push to `develop`
+
+A push to `develop` runs the `deploy-dev` job in the GitHub environment `development`. It runs the same `deploy.sh` with `SERVICE_NAME=kid-splitter-dev`, so it deploys a separate Cloud Run service in the same project. It reads its secrets with a `DEV_` prefix (`DEV_DATABASE_URL`, `DEV_SUPABASE_URL`, `DEV_SUPABASE_ANON_KEY`, `DEV_SUPABASE_SECRET_KEY`), so point those at a separate Supabase project and dev never touches production data. `APP_URL` defaults to the service's `run.app` URL.
+
+One-time setup:
+
+```bash
+ENV_NAME=development ./scripts/setup-cicd.sh   # creates the environment, limited to the develop branch
+printf '%s' '<value>' | gcloud secrets create DEV_DATABASE_URL --data-file=- --project kid-splitter-prod   # and the other three
+```
+
+Optional variables on the `development` environment: `APP_URL` (e.g. a custom dev domain) and `SECRET_PREFIX` (default `DEV_`; set it to an empty string only if you really want dev to share production's secrets).
+
 Migrations are not part of the pipeline: run `alembic upgrade head` against the direct connection (port `5432`) before merging a change that adds one, or deploy once with `RUN_MIGRATIONS=true`.

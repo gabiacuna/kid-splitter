@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup so a push to main deploys to Cloud Run from GitHub Actions.
 # Needs: gcloud (project owner) and gh (repo admin), both logged in. Safe to re-run.
+# For the dev service (push to develop → kid-splitter-dev): ENV_NAME=development ./scripts/setup-cicd.sh
 set -euo pipefail
 
 PROJECT_ID="${PROJECT_ID:-kid-splitter-prod}"
@@ -50,5 +51,18 @@ gh api -X PUT "repos/${REPO}/environments/${ENV_NAME}" >/dev/null
 gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --env "$ENV_NAME" --repo "$REPO" --body "$WIP"
 gh variable set GCP_SERVICE_ACCOUNT --env "$ENV_NAME" --repo "$REPO" --body "$SA_EMAIL"
 gh variable set GCP_PROJECT_ID --env "$ENV_NAME" --repo "$REPO" --body "$PROJECT_ID"
+
+if [[ "$ENV_NAME" != production ]]; then
+  # Only develop may deploy into this environment.
+  gh api -X PUT "repos/${REPO}/environments/${ENV_NAME}" --input - >/dev/null <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
+  gh api -X POST "repos/${REPO}/environments/${ENV_NAME}/deployment-branch-policies" -f name=develop -f type=branch >/dev/null 2>&1 || true
+  missing=()
+  for s in DATABASE_URL SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SECRET_KEY; do
+    gcloud secrets describe "DEV_${s}" --project "$PROJECT_ID" >/dev/null 2>&1 || missing+=("DEV_${s}")
+  done
+  if ((${#missing[@]})); then
+    echo "Create these secrets before the first deploy (dev database/Supabase): ${missing[*]}"
+  fi
+fi
 
 echo "Done. Merging to main now runs the deploy job. Optional: add required reviewers to '${ENV_NAME}' in the repo settings."

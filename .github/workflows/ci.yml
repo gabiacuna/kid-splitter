@@ -8,8 +8,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Never cancel a run on main: it may be mid-deploy.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # Never cancel a run on main or develop: it may be mid-deploy.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/develop' }}
 
 jobs:
   check:
@@ -79,3 +79,42 @@ jobs:
         env:
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: ./deploy.sh --quiet
+
+  deploy-dev:
+    name: deploy-dev
+    # A push to develop deploys to the separate kid-splitter-dev service, once the checks pass.
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    environment: development
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      # Same deploy.sh, another service. Secrets are read as ${SECRET_PREFIX}DATABASE_URL etc.
+      # (default DEV_), so dev uses its own database. APP_URL defaults to the service's
+      # deterministic run.app URL, so CORS and links work from the first deploy.
+      - name: Deploy to Cloud Run (dev)
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          SERVICE_NAME: kid-splitter-dev
+          REGION: us-central1
+          SECRET_PREFIX: ${{ vars.SECRET_PREFIX || 'DEV_' }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            project_number="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
+            export APP_URL="https://${SERVICE_NAME}-${project_number}.${REGION}.run.app"
+          fi
+          ./deploy.sh --quiet
