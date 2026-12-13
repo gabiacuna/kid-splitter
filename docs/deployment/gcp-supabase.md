@@ -136,6 +136,28 @@ The domain is registered at Cloudflare Registrar, so Cloudflare also hosts its D
 
 The `run.app` URL keeps working. Cloud Scheduler can keep pinging it.
 
+### Auth emails (custom SMTP + templates)
+
+Supabase's built-in mailer sends only a few emails per hour and uses Supabase's own templates. With custom SMTP, the project sends through [Resend](https://resend.com) (free: 100 emails/day, 3,000/month, shared by every project that uses the account) from `no-reply@kid-splitter.com`, with the templates in `docs/email-templates/`. Set it up on the dev project first, then repeat steps 3–5 for prod.
+
+1. **Verify the domain in Resend** (once, for both projects). In Resend → **Domains → Add domain**, enter `kid-splitter.com` and add the records it lists in Cloudflare → DNS, all **DNS only**:
+   - `MX` and `TXT` (SPF) on `send.kid-splitter.com`. They are on the `send` subdomain, so they don't clash with the root SPF record that Cloudflare Email Routing adds.
+   - `TXT` (DKIM) on `resend._domainkey`.
+   - Recommended: `TXT` on `_dmarc` with `v=DMARC1; p=none;`. Tighten it once mail is arriving.
+
+   Wait until Resend shows the domain as **Verified**.
+2. **Create an API key per project** in Resend → **API Keys**: permission **Sending access**, limited to `kid-splitter.com`, named e.g. `supabase-dev`. Each key is the SMTP password for one Supabase project.
+3. **Push the SMTP settings and templates** (needs a personal access token from supabase.com/dashboard/account/tokens):
+   ```bash
+   SUPABASE_ACCESS_TOKEN=<token> PROJECT_REF=<project-ref> \
+   SMTP_HOST=smtp.resend.com SMTP_PORT=465 SMTP_USER=resend SMTP_PASS=<resend-api-key> \
+   SMTP_SENDER_EMAIL=no-reply@kid-splitter.com SMTP_SENDER_NAME="kid splitter" \
+     python3 scripts/supabase-email-config.py
+   ```
+   Add `--dry-run` to print the payload without sending it. After a template change, run the script again with only `SUPABASE_ACCESS_TOKEN` and `PROJECT_REF`: it then updates the templates and leaves SMTP unchanged. To set everything by hand instead, use **Authentication → Emails → SMTP Settings**, then paste each template (everything after its header comment) and its subject into **Emails → Templates**.
+4. **Rate limit**: with custom SMTP, Supabase allows 30 auth emails per hour by default (**Authentication → Rate Limits**, or `EMAIL_RATE_LIMIT` in the script). That fits under Resend's 100/day.
+5. **Test**: sign up with a fresh address and request a password reset. Check that both emails arrive (and not in spam), that they come from `no-reply@kid-splitter.com`, and that both links work. Resend → **Emails** shows each send and its delivery status.
+
 ### 3. Cloud Scheduler Keep-Alive (Prevents Supabase 7-day pause)
 - Create a single Cloud Scheduler HTTP job (Always Free tier includes 3 jobs/month):
   - **Schedule**: `0 9 */3 * *` (every 3 days at 09:00 UTC)
