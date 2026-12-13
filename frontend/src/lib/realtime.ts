@@ -141,7 +141,9 @@ export function asChangeEvent(payload: unknown): ChangeEvent | null {
 /** Query keys a change makes stale. Nothing is refetched for kinds we don't know. */
 export function keysForChange(cohortId: string, ev: ChangeEvent): QueryKey[] {
   switch (ev.kind) {
-    case 'student': return [['students', cohortId], ['constraints', cohortId], validationKey(cohortId), ['cohorts']];
+    // Deleting a student cascades to their rules and class assignments in the DB, and only the
+    // student event is sent, so refetch rules and solutions too.
+    case 'student': return [['students', cohortId], ['constraints', cohortId], validationKey(cohortId), ['solutions', cohortId], ['cohorts']];
     case 'binary':
     case 'unary': return [['constraints', cohortId], validationKey(cohortId)];
     case 'solution': return [['solutions', cohortId]];
