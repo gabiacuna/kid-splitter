@@ -7,7 +7,7 @@ import Nav from '../components/Nav';
 import StudentListTab from './StudentListTab';
 import ConstraintEditorTab from './ConstraintEditorTab';
 import SolutionsTab from './SolutionsTab';
-import MembersModal from '../components/MembersModal';
+import ShareCohortModal from '../components/ShareCohortModal';
 import { roleName } from '../lib/roles';
 import { useToast } from '../components/Toast';
 import { useT } from '../i18n';
@@ -141,7 +141,7 @@ export default function CohortDetailPage() {
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [showDelete, setShowDelete] = useState(false);
-  const [showMembers, setShowMembers] = useState(false);
+  const [showShare, setShowShare] = useState(false);
 
   const rawTab = searchParams.get('tab');
   const tab: Tab = rawTab === 'constraints' || rawTab === 'solutions' ? rawTab : 'students';
@@ -250,8 +250,8 @@ export default function CohortDetailPage() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-            <button className="btn btn-secondary" style={{ fontSize: 13 }} onClick={() => setShowMembers(true)}>
-              {t('Members')}
+            <button className="btn btn-primary" style={{ fontSize: 13 }} onClick={() => setShowShare(true)}>
+              {t('Share')}
             </button>
             {isOwner && (
               <button className="btn btn-danger" style={{ fontSize: 13 }} onClick={() => setShowDelete(true)}>
@@ -277,8 +277,8 @@ export default function CohortDetailPage() {
       {isOwner && showDelete && cohort && (
         <DeleteModal cohort={cohort} onClose={() => setShowDelete(false)} />
       )}
-      {showMembers && cohort && (
-        <MembersModal cohort={cohort} onClose={() => setShowMembers(false)} />
+      {showShare && cohort && (
+        <ShareCohortModal cohort={cohort} onClose={() => setShowShare(false)} />
       )}
     </>
   );

@@ -56,6 +56,9 @@
   --warn: oklch(88% 0.12 88);
   --warn-border: oklch(78% 0.14 75);
   --warn-text: oklch(38% 0.09 75);
+  /* Soft notice fill (privacy note) and the faint row fill for pending invites. */
+  --notice-bg: oklch(96.5% 0.04 92);
+  --paper: oklch(98.5% 0.006 85);
 
   --shadow: 0 2px 16px oklch(20% 0.02 85 / 0.08);
   --shadow-md: 0 4px 24px oklch(20% 0.02 85 / 0.11);
@@ -1401,13 +1404,134 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
 /* Wraps a block in a disabled fieldset (read-only viewers) without the default box. */
 .fieldset-reset { border: 0; margin: 0; padding: 0; min-width: 0; }
 
-/* Owner's member panel: rows with inline confirmations. */
-.members-section { margin-bottom: 22px; }
-.members-subhead { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
-.members-row-actions { display: inline-flex; gap: 14px; flex-wrap: wrap; }
-.members-invite-form { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
-.members-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.members-list-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: var(--r); }
-.members-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
-.members-link-box { background: var(--bg2); border-radius: var(--r); padding: 12px; }
-.members-leave { border-top: 1.5px solid var(--border); padding-top: 16px; }
+/* Share cohort dialog (components/ShareCohortModal.tsx). */
+.share-cohort-modal {
+  max-width: 620px;
+  padding: 28px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.share-cohort-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.share-cohort-head-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.share-cohort-title { font-size: 22px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.25; overflow-wrap: anywhere; }
+.share-cohort-sub { font-size: 14px; color: var(--text2); }
+.share-cohort-close {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text2);
+}
+.share-cohort-close:hover { background: var(--bg2); color: var(--text); }
+
+.share-cohort-input { height: 44px; font-size: 15px; }
+.share-cohort-select { height: 40px; font-size: 14px; padding: 0 8px; }
+.share-cohort-invite { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.share-cohort-invite .form-field { min-width: 0; }
+.share-cohort-invite-email { flex: 1 1 240px; }
+.share-cohort-label-row { display: flex; align-items: center; gap: 6px; }
+.share-cohort-invite-btn { height: 44px; padding: 0 20px; font-size: 15px; flex-shrink: 0; }
+.share-cohort-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg2);
+  border-radius: var(--r-sm);
+  padding: 12px;
+}
+.share-cohort-link-box .share-url-input { height: 44px; min-width: 0; }
+.share-cohort-link-box .btn { height: 44px; flex-shrink: 0; }
+
+.share-cohort-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.share-cohort-row { border-bottom: 1px solid var(--bg2); }
+.share-cohort-row:last-child { border-bottom: none; }
+.share-cohort-row--pending { background: var(--paper); }
+.share-cohort-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+}
+.share-cohort-row-text { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.share-cohort-row-primary { font-weight: 700; overflow-wrap: anywhere; }
+.share-cohort-row-secondary { font-size: 13px; color: var(--text2); overflow-wrap: anywhere; }
+.share-cohort-row-control { flex-shrink: 0; display: inline-flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: flex-end; }
+.share-cohort-row-confirm { padding: 0 16px 12px; }
+.share-cohort-role { font-size: 14px; font-weight: 600; color: var(--text2); white-space: nowrap; }
+.share-cohort-action {
+  min-height: 40px;
+  padding: 0 4px;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--teal-dark);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.share-cohort-action:disabled { opacity: 0.55; cursor: not-allowed; }
+.share-cohort-action.danger { color: var(--coral); }
+
+.share-cohort-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+}
+.share-cohort-avatar--1 { background: var(--teal); }
+.share-cohort-avatar--2 { background: var(--lavender); }
+.share-cohort-avatar--3 { background: var(--coral); }
+.share-cohort-avatar--4 { background: var(--sage-dark); }
+.share-cohort-avatar--invite { background: none; border: 2px dashed var(--text3); color: var(--text2); }
+
+.share-cohort-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--text2); }
+
+.share-cohort-section { display: flex; flex-direction: column; gap: 10px; }
+.share-cohort-section-head { display: flex; align-items: center; gap: 6px; margin: 0; }
+.share-cohort-notice {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--notice-bg);
+  color: var(--warn-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.share-cohort-notice svg { flex-shrink: 0; margin-top: 1px; }
+
+.share-cohort-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.share-cohort-footer-hint { font-size: 13px; color: var(--text2); max-width: 380px; }
+.share-cohort-footer-hint strong { color: var(--text); }
+.share-cohort-done { height: 44px; padding: 0 22px; font-size: 15px; }
+.share-cohort-leave { color: var(--coral); }
+
+@media (max-width: 560px) {
+  .share-cohort-modal { padding: 20px; }
+  .share-cohort-invite-email { flex-basis: 100%; }
+  .share-cohort-done { flex: 1 1 auto; }
+}
