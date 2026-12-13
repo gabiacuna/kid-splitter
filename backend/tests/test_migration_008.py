@@ -20,7 +20,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 # One statement per entry: asyncpg runs a single statement per execute().
 STUB_STATEMENTS = [
     "CREATE SCHEMA realtime",
-    "CREATE TABLE realtime.messages (id bigserial PRIMARY KEY, topic text NOT NULL, "
+    "CREATE TABLE realtime.messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), topic text NOT NULL, "
     "extension text NOT NULL, event text, payload jsonb)",
     "ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY",
     "CREATE FUNCTION realtime.topic() RETURNS text LANGUAGE sql STABLE "

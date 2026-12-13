@@ -9,7 +9,7 @@ forced write of the current row: version bumped, updated_by set.
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from pydantic import ValidationError
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
@@ -31,6 +31,7 @@ from ..schemas.comment import (
 from ..schemas.constraint import BinaryConstraintOut, BinaryConstraintUpdate, UnaryConstraintOut, UnaryConstraintUpdate
 from ..services.comments import list_threads, load_view, member_ids, summary
 from ..services.concurrency import lock_and_reload
+from ..services.realtime import emit
 from .constraints import write_binary, write_unary
 
 router = APIRouter(tags=["comments"])
@@ -121,6 +122,7 @@ async def mark_comments_read(
 @router.post("/cohorts/{cohort_id}/comments", response_model=CommentOut, status_code=201)
 @limiter.limit("60/hour", key_func=_teacher_key)
 async def create_comment(
+    background: BackgroundTasks,
     request: Request,
     body: CommentCreate,
     access: CohortAccess = Depends(cohort_role(Role.commenter)),
@@ -158,12 +160,14 @@ async def create_comment(
     await db.flush()
     await _set_mentions(db, cohort.id, comment.id, mention_ids)
     await db.commit()
+    emit(background, cohort.id, "comment", "create", by=teacher.id, id=comment.id)
     await db.refresh(comment)
     return await _out(db, comment)
 
 
 @router.patch("/comments/{comment_id}", response_model=CommentOut)
 async def edit_comment(
+    background: BackgroundTasks,
     comment_id: str,
     body: CommentPatch,
     teacher: Teacher = Depends(current_teacher),
@@ -173,6 +177,7 @@ async def edit_comment(
     if comment.deleted_at is not None:
         raise HTTPException(status_code=410, detail="This comment was deleted.")
 
+    was_resolved = comment.resolved_at is not None
     if body.resolved is not None:
         if body.body is not None or body.mention_ids is not None:
             raise HTTPException(status_code=422, detail="Resolve and edit are separate requests")
@@ -200,11 +205,18 @@ async def edit_comment(
 
     await db.commit()
     await db.refresh(comment)
+    if body.resolved is not None:
+        if (comment.resolved_at is not None) != was_resolved:
+            emit(background, comment.cohort_id, "comment", "resolve", by=teacher.id, id=comment.id, fields=["resolved"])
+    else:
+        changed = [name for name, value in (("body", body.body), ("mentions", body.mention_ids)) if value is not None]
+        emit(background, comment.cohort_id, "comment", "update", by=teacher.id, id=comment.id, fields=changed)
     return await _out(db, comment)
 
 
 @router.delete("/comments/{comment_id}", status_code=204)
 async def delete_comment(
+    background: BackgroundTasks,
     comment_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
@@ -217,11 +229,13 @@ async def delete_comment(
     comment.deleted_at = _now()
     await db.execute(delete(CommentMention).where(CommentMention.comment_id == comment.id))
     await db.commit()
+    emit(background, comment.cohort_id, "comment", "delete", by=teacher.id, id=comment.id)
     return Response(status_code=204)
 
 
 @router.post("/comments/{comment_id}/suggestion/apply", response_model=SuggestionApplyOut)
 async def apply_suggestion(
+    background: BackgroundTasks,
     comment_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
@@ -244,6 +258,7 @@ async def apply_suggestion(
 
     # Same write as the rules route, forced onto the current version, in this transaction.
     await write(db, rule, update_schema(**comment.suggestion), teacher.id)
+    newly_resolved = comment.resolved_at is None
     comment.suggestion_status = "applied"
     if comment.resolved_at is None:
         comment.resolved_at = _now()
@@ -251,11 +266,16 @@ async def apply_suggestion(
     await db.commit()
     await db.refresh(rule)
     await db.refresh(comment)
+    emit(background, rule.cohort_id, comment.target_type, "update", by=teacher.id, id=rule.id,
+         version=rule.version, fields=list(comment.suggestion))
+    emit(background, comment.cohort_id, "comment", "suggestion", by=teacher.id, id=comment.id,
+         fields=["suggestion_status", "resolved"] if newly_resolved else ["suggestion_status"])
     return SuggestionApplyOut(comment=await _out(db, comment), constraint=out_schema.model_validate(rule))
 
 
 @router.post("/comments/{comment_id}/suggestion/dismiss", response_model=CommentOut)
 async def dismiss_suggestion(
+    background: BackgroundTasks,
     comment_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
@@ -272,4 +292,5 @@ async def dismiss_suggestion(
     comment.suggestion_status = "dismissed"
     await db.commit()
     await db.refresh(comment)
+    emit(background, comment.cohort_id, "comment", "suggestion", by=teacher.id, id=comment.id, fields=["suggestion_status"])
     return await _out(db, comment)

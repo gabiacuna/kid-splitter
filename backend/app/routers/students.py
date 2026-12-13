@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
@@ -9,6 +9,7 @@ from ..models.teacher import Teacher
 from ..models.constraint import BinaryConstraint
 from ..permissions import CohortAccess, Role, cohort_role, require_access_to
 from ..services.concurrency import changed_fields, lock_for_write
+from ..services.realtime import emit
 from ..schemas.student import (
     StudentCreate, StudentUpdate, StudentOut,
     ImportConfirmRequest, ImportConfirmResponse, ImportPreviewRow, ImportPreviewResponse,
@@ -81,6 +82,7 @@ async def list_students(
 
 @router.post("/cohorts/{cohort_id}/students", response_model=StudentOut, status_code=201)
 async def add_student(
+    background: BackgroundTasks,
     body: StudentCreate,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
     teacher: Teacher = Depends(current_teacher),
@@ -99,6 +101,7 @@ async def add_student(
     db.add(student)
     await db.commit()
     await db.refresh(student)
+    emit(background, cohort.id, "student", "create", by=teacher.id, id=student.id, version=student.version)
     return StudentOut.model_validate(student)
 
 
@@ -190,6 +193,7 @@ async def import_rematch(
 
 @router.post("/cohorts/{cohort_id}/students/import/confirm", response_model=ImportConfirmResponse, status_code=201)
 async def import_confirm(
+    background: BackgroundTasks,
     body: ImportConfirmRequest,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
     teacher: Teacher = Depends(current_teacher),
@@ -247,6 +251,10 @@ async def import_confirm(
     await db.commit()
     for s in students:
         await db.refresh(s)
+    if students:
+        emit(background, cohort.id, "student", "import", by=teacher.id)
+    if plan.pairs:
+        emit(background, cohort.id, "binary", "import", by=teacher.id)
     return ImportConfirmResponse(
         students=[StudentOut.model_validate(s) for s in students],
         constraints_created=len(plan.pairs),
@@ -260,6 +268,7 @@ async def import_confirm(
 
 @router.put("/students/{student_id}", response_model=StudentOut)
 async def update_student(
+    background: BackgroundTasks,
     student_id: str,
     body: StudentUpdate,
     teacher: Teacher = Depends(current_teacher),
@@ -284,15 +293,21 @@ async def update_student(
 
     await db.commit()
     await db.refresh(student)
+    if changes:
+        emit(background, student.cohort_id, "student", "update", by=teacher.id,
+             id=student.id, version=student.version, fields=list(changes))
     return StudentOut.model_validate(student)
 
 
 @router.delete("/students/{student_id}", status_code=204)
 async def delete_student(
+    background: BackgroundTasks,
     student_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     student, _, _ = await require_access_to(db, Student, student_id, teacher, Role.editor)
+    cohort_id = student.cohort_id
     await db.delete(student)
     await db.commit()
+    emit(background, cohort_id, "student", "delete", by=teacher.id, id=student_id)

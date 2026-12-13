@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,7 @@ from ..models.solution import ClassAssignment, Solution
 from ..models.student import Student
 from ..models.teacher import Teacher
 from ..permissions import Role, require_cohort_role
+from ..services.realtime import emit
 from ..schemas.account import AccountSummary, ChangePasswordRequest, CohortPlanItem, DeleteAccountRequest, UpdateAccountRequest
 from ..schemas.auth import TeacherOut
 from ..services.comments import load_labels
@@ -270,6 +271,7 @@ async def export_account(
 @router.post("/delete", status_code=204)
 @limiter.limit("5/hour")
 async def delete_account(
+    background: BackgroundTasks,
     request: Request,
     body: DeleteAccountRequest,
     response: Response,
@@ -304,7 +306,8 @@ async def delete_account(
 
     # Hand each owned cohort with an editor to its oldest editor. Old owner's row goes first
     # so the one-owner index never sees two owners.
-    moves = [(p.cohort.id, p.heir_id) for p in await _cohort_plan(db, teacher) if p.heir_id]
+    plans = await _cohort_plan(db, teacher)
+    moves = [(p.cohort.id, p.heir_id) for p in plans if p.heir_id]
     old_owner_id = teacher.id
     for cohort_id, heir_id in moves:
         await db.execute(delete(CohortMember).where(
@@ -318,5 +321,10 @@ async def delete_account(
 
     await db.delete(teacher)  # ON DELETE CASCADE removes the cohorts without an editor and every membership
     await db.commit()
+    for p in plans:
+        if p.heir_id:
+            emit(background, p.cohort.id, "members", "transfer", by=old_owner_id, id=p.heir_id)
+        else:
+            emit(background, p.cohort.id, "cohort", "delete", by=old_owner_id, id=p.cohort.id)
     response.set_cookie("access_token", "", max_age=0, **_COOKIE_OPTS)
     response.set_cookie("refresh_token", "", max_age=0, **_COOKIE_OPTS)

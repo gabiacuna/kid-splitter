@@ -8,7 +8,7 @@ import os
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from ..models.cohort import Cohort
 from ..models.membership import CohortInvite, CohortMember
 from ..models.teacher import Teacher
 from ..permissions import CohortAccess, Role, cohort_role, require_cohort_role
+from ..services.realtime import emit
 from ..schemas.membership import (
     CreatedInviteOut,
     InviteAcceptOut,
@@ -106,6 +107,7 @@ async def _invite_by_token(db: AsyncSession, token: str) -> tuple[CohortInvite, 
 @router.post("/cohorts/{cohort_id}/invites", response_model=CreatedInviteOut, status_code=201)
 @limiter.limit("30/hour", key_func=_teacher_key)
 async def create_invite(
+    background: BackgroundTasks,
     request: Request,
     body: InviteCreate,
     access: CohortAccess = Depends(cohort_role(Role.owner)),
@@ -147,6 +149,7 @@ async def create_invite(
     )
     db.add(invite)
     await db.commit()
+    emit(background, cohort.id, "members", "invite", by=teacher.id, id=invite.id)
     return _created_out(invite, token)
 
 
@@ -173,6 +176,7 @@ async def list_pending_invites(
 
 @router.post("/invites/{invite_id}/renew", response_model=CreatedInviteOut, status_code=201)
 async def renew_invite(
+    background: BackgroundTasks,
     invite_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
@@ -180,11 +184,13 @@ async def renew_invite(
     invite = await _owned_pending_invite(db, invite_id, teacher)
     token = _issue_token(invite, _now())
     await db.commit()
+    emit(background, invite.cohort_id, "members", "invite", by=teacher.id, id=invite.id)
     return _created_out(invite, token)
 
 
 @router.delete("/invites/{invite_id}", status_code=204)
 async def revoke_invite(
+    background: BackgroundTasks,
     invite_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
@@ -192,6 +198,7 @@ async def revoke_invite(
     invite = await _owned_pending_invite(db, invite_id, teacher)
     invite.revoked_at = _now()
     await db.commit()
+    emit(background, invite.cohort_id, "members", "invite", by=teacher.id, id=invite.id)
 
 
 @router.get("/invites/by-token/{token}", response_model=InvitePreviewOut)
@@ -219,6 +226,7 @@ async def preview_invite(
 @router.post("/invites/by-token/{token}/accept", response_model=InviteAcceptOut)
 @limiter.limit("30/hour", key_func=_teacher_key)
 async def accept_invite(
+    background: BackgroundTasks,
     request: Request,
     token: str,
     teacher: Teacher = Depends(current_teacher),
@@ -247,11 +255,14 @@ async def accept_invite(
         raise HTTPException(status_code=410, detail="This invite is no longer valid.")
 
     member = await db.get(CohortMember, (cohort.id, teacher.id))
+    joined = member is None
     if member is None:
         member = CohortMember(cohort_id=cohort.id, teacher_id=teacher.id, role=invite.role, created_at=now)
         db.add(member)
     # An existing membership keeps its role: an invite never downgrades anyone.
     await db.commit()
+    if joined:
+        emit(background, cohort.id, "members", "join", by=teacher.id, id=teacher.id)
     return InviteAcceptOut(cohort_id=cohort.id, role=member.role)
 
 

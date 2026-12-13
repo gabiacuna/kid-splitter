@@ -3,19 +3,22 @@ from dataclasses import dataclass
 import logging
 from concurrent.futures import ThreadPoolExecutor
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..db import get_db
+from ..dependencies import current_teacher
 from ..limiter import client_ip, limiter
 from ..models.cohort import Cohort
 from ..models.student import Student
 from ..models.constraint import BinaryConstraint, UnaryConstraint
 from ..models.solution import Solution, ClassAssignment
+from ..models.teacher import Teacher
 from ..schemas.solve import SolveRequest, SolveResponse, SolutionOut, SolverMetadata, AssignmentOut, GenderSplit
 from ..permissions import CohortAccess, Role, cohort_role, solution_role
 from ..services.solver import SolverInput, run_solver, evaluate_preferences
+from ..services.realtime import emit
 from ..services.export import XLSX_MEDIA_TYPE, build_roster_workbook, content_disposition, safe_filename_stem, VARIANT_NAMES
 from ..services.validator import detect_conflicts, short_display_names
 
@@ -115,9 +118,11 @@ def _solution_out(sol: Solution, assignments: list[tuple[str, int]], ctx: _Cohor
 @router.post("/cohorts/{cohort_id}/solve", response_model=SolveResponse, status_code=201)
 @limiter.limit("10/hour", key_func=lambda request: getattr(request.state, "teacher_id", client_ip(request)))
 async def solve(
+    background: BackgroundTasks,
     request: Request,
     body: SolveRequest,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     cohort = access.cohort
@@ -190,6 +195,7 @@ async def solve(
     await db.commit()
     for sol, _ in persisted:
         await db.refresh(sol)
+    emit(background, cohort.id, "solution", "create", by=teacher.id)
 
     return SolveResponse(solutions=[_solution_out(s, asg, ctx) for s, asg in persisted])
 
@@ -248,9 +254,12 @@ async def export_solution(
 
 @router.delete("/solutions/{solution_id}", status_code=204)
 async def delete_solution(
+    background: BackgroundTasks,
     owned: tuple[Solution, Cohort, Role] = Depends(solution_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    sol, _, _ = owned
+    sol, cohort, _ = owned
     await db.delete(sol)
     await db.commit()
+    emit(background, cohort.id, "solution", "delete", by=teacher.id, id=sol.id)

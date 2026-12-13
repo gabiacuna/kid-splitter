@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import and_, select, func
@@ -12,6 +12,7 @@ from ..models.student import Student
 from ..models.solution import Solution
 from ..models.teacher import Teacher
 from ..permissions import CohortAccess, Role, cohort_role
+from ..services.realtime import emit
 from ..schemas.cohort import CohortCreate, CohortUpdate, CohortOut, CohortListOut, CohortOwnerOut
 
 router = APIRouter(prefix="/cohorts", tags=["cohorts"])
@@ -129,8 +130,10 @@ async def get_cohort(
 
 @router.put("/{cohort_id}")
 async def update_cohort(
+    background: BackgroundTasks,
     body: CohortUpdate,
     access: CohortAccess = Depends(cohort_role(Role.owner)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     cohort = access.cohort
@@ -155,6 +158,9 @@ async def update_cohort(
 
     await db.commit()
     await db.refresh(cohort)
+    changed = [name for name in ("name", "year", "num_classes", "balance_gender") if getattr(body, name) is not None]
+    if changed:
+        emit(background, cohort.id, "cohort", "update", by=teacher.id, id=cohort.id, fields=changed)
     out = await _cohort_out(db, access)
 
     if warning:
@@ -164,8 +170,12 @@ async def update_cohort(
 
 @router.delete("/{cohort_id}", status_code=204)
 async def delete_cohort(
+    background: BackgroundTasks,
     access: CohortAccess = Depends(cohort_role(Role.owner)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort_id = access.cohort.id
     await db.delete(access.cohort)
     await db.commit()
+    emit(background, cohort_id, "cohort", "delete", by=teacher.id, id=cohort_id)

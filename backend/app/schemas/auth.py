@@ -91,3 +91,12 @@ class RegisterResponse(BaseModel):
     # Only set when the account is usable now. Otherwise the profile is created at the
     # first login, once the email has been confirmed.
     teacher: Optional[TeacherOut] = None
+
+
+class RealtimeTokenOut(BaseModel):
+    """What the browser needs to join the cohort's private Realtime channels. The token stays in
+    memory on the client; it is the same token the access_token cookie carries."""
+    access_token:   str
+    expires_at:     int   # unix seconds, from the token's exp claim
+    supabase_url:   str
+    publishable_key: str

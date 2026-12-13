@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -17,6 +17,7 @@ from ..permissions import CohortAccess, Role, cohort_role, require_access_to
 from ..services.validator import detect_conflicts, short_display_names
 from ..services.csv_import import normalize_name
 from ..services.concurrency import changed_fields, lock_for_write
+from ..services.realtime import emit
 
 router = APIRouter(tags=["constraints"])
 
@@ -59,6 +60,7 @@ async def list_constraints(
 
 @router.post("/cohorts/{cohort_id}/constraints/binary", response_model=BinaryConstraintOut, status_code=201)
 async def add_binary_constraint(
+    background: BackgroundTasks,
     body: BinaryConstraintCreate,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
     teacher: Teacher = Depends(current_teacher),
@@ -82,11 +84,13 @@ async def add_binary_constraint(
     db.add(c)
     await db.commit()
     await db.refresh(c)
+    emit(background, cohort.id, "binary", "create", by=teacher.id, id=c.id, version=c.version)
     return BinaryConstraintOut.model_validate(c)
 
 
 @router.post("/cohorts/{cohort_id}/constraints/unary", response_model=UnaryConstraintOut, status_code=201)
 async def add_unary_constraint(
+    background: BackgroundTasks,
     body: UnaryConstraintCreate,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
     teacher: Teacher = Depends(current_teacher),
@@ -109,6 +113,7 @@ async def add_unary_constraint(
     db.add(c)
     await db.commit()
     await db.refresh(c)
+    emit(background, cohort.id, "unary", "create", by=teacher.id, id=c.id, version=c.version)
     return UnaryConstraintOut.model_validate(c)
 
 
@@ -156,14 +161,16 @@ async def write_unary(db: AsyncSession, c: UnaryConstraint, body: UnaryConstrain
 
 @router.put("/constraints/binary/{constraint_id}", response_model=BinaryConstraintOut)
 async def update_binary_constraint(
+    background: BackgroundTasks,
     constraint_id: str,
     body: BinaryConstraintUpdate,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
+    changes = changed_fields(body)
     c, conflict = await lock_for_write(
-        db, BinaryConstraint, constraint_id, body, changed_fields(body), BinaryConstraintOut
+        db, BinaryConstraint, constraint_id, body, changes, BinaryConstraintOut
     )
     if conflict is not None:
         return conflict
@@ -171,19 +178,24 @@ async def update_binary_constraint(
     await write_binary(db, c, body, teacher.id)
     await db.commit()
     await db.refresh(c)
+    if changes:
+        emit(background, c.cohort_id, "binary", "update", by=teacher.id,
+             id=c.id, version=c.version, fields=list(changes))
     return BinaryConstraintOut.model_validate(c)
 
 
 @router.put("/constraints/unary/{constraint_id}", response_model=UnaryConstraintOut)
 async def update_unary_constraint(
+    background: BackgroundTasks,
     constraint_id: str,
     body: UnaryConstraintUpdate,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     await require_access_to(db, UnaryConstraint, constraint_id, teacher, Role.editor)
+    changes = changed_fields(body)
     c, conflict = await lock_for_write(
-        db, UnaryConstraint, constraint_id, body, changed_fields(body), UnaryConstraintOut
+        db, UnaryConstraint, constraint_id, body, changes, UnaryConstraintOut
     )
     if conflict is not None:
         return conflict
@@ -191,29 +203,38 @@ async def update_unary_constraint(
     await write_unary(db, c, body, teacher.id)
     await db.commit()
     await db.refresh(c)
+    if changes:
+        emit(background, c.cohort_id, "unary", "update", by=teacher.id,
+             id=c.id, version=c.version, fields=list(changes))
     return UnaryConstraintOut.model_validate(c)
 
 
 @router.delete("/constraints/binary/{constraint_id}", status_code=204)
 async def delete_binary_constraint(
+    background: BackgroundTasks,
     constraint_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     c, _, _ = await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
+    cohort_id = c.cohort_id
     await db.delete(c)
     await db.commit()
+    emit(background, cohort_id, "binary", "delete", by=teacher.id, id=constraint_id)
 
 
 @router.delete("/constraints/unary/{constraint_id}", status_code=204)
 async def delete_unary_constraint(
+    background: BackgroundTasks,
     constraint_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     c, _, _ = await require_access_to(db, UnaryConstraint, constraint_id, teacher, Role.editor)
+    cohort_id = c.cohort_id
     await db.delete(c)
     await db.commit()
+    emit(background, cohort_id, "unary", "delete", by=teacher.id, id=constraint_id)
 
 
 @router.get("/cohorts/{cohort_id}/constraints/validate", response_model=ValidationOut)

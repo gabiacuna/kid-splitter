@@ -1,16 +1,17 @@
 import os
 import httpx
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select
 
 from ..db import get_db
 from ..dependencies import current_teacher
-from ..limiter import limiter
+from ..limiter import client_ip, limiter
 from ..models.teacher import Teacher
 from ..schemas.auth import (
     RegisterRequest, LoginRequest, ResendRequest, AuthResponse, RegisterResponse, TeacherOut,
-    ForgotPasswordRequest, ResetPasswordRequest,
+    ForgotPasswordRequest, RealtimeTokenOut, ResetPasswordRequest,
 )
 from ..services import login_throttle
 from ..services.supabase_auth import (
@@ -186,3 +187,36 @@ async def logout(response: Response, access_token: str | None = Cookie(default=N
 @router.get("/me", response_model=TeacherOut)
 async def me(teacher: Teacher = Depends(current_teacher)):
     return TeacherOut.model_validate(teacher)
+
+
+def _teacher_key(request: Request) -> str:
+    return getattr(request.state, "teacher_id", client_ip(request))
+
+
+@router.get("/realtime-token", response_model=RealtimeTokenOut)
+@limiter.limit("120/hour", key_func=_teacher_key)
+async def realtime_token(
+    request: Request,
+    response: Response,
+    access_token: str | None = Cookie(default=None),
+    teacher: Teacher = Depends(current_teacher),
+):
+    """The session's Supabase access token, for the browser's Realtime connection only.
+
+    The cookie stays httpOnly; this hands out a copy of the same token. Never cache or log it.
+    """
+    if not access_token:
+        raise HTTPException(status_code=401)
+    try:
+        exp = jwt.get_unverified_claims(access_token).get("exp")
+    except JWTError:
+        raise HTTPException(status_code=401)
+    if not isinstance(exp, int):
+        raise HTTPException(status_code=401)
+    response.headers["Cache-Control"] = "no-store"
+    return RealtimeTokenOut(
+        access_token=access_token,
+        expires_at=exp,
+        supabase_url=os.environ.get("SUPABASE_URL", "").rstrip("/"),
+        publishable_key=os.environ.get("SUPABASE_PUBLISHABLE_KEY") or SUPABASE_ANON_KEY,
+    )

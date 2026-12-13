@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -16,23 +17,31 @@ from .routers import account, auth, cohorts, students, constraints, solve, share
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 IS_PRODUCTION = os.environ.get("ENV") == "production"
 
-# The SPA loads only its own bundle plus Google Fonts (index.html, index.css). React sets
-# inline style attributes, hence 'unsafe-inline' for styles only, never for scripts.
-CONTENT_SECURITY_POLICY = "; ".join([
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
-    "connect-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-])
+
+def content_security_policy() -> str:
+    """The SPA loads only its own bundle plus Google Fonts (index.html, index.css). React sets
+    inline style attributes, hence 'unsafe-inline' for styles only, never for scripts.
+    connect-src adds the Supabase project's Realtime socket host, and nothing else, when
+    SUPABASE_URL is set. Read per response so the value follows the environment."""
+    connect = ["'self'"]
+    supabase_host = urlparse(os.environ.get("SUPABASE_URL", "")).netloc
+    if supabase_host:
+        connect.append(f"wss://{supabase_host}")
+    return "; ".join([
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' data: https://fonts.gstatic.com",
+        "img-src 'self' data: blob:",
+        f"connect-src {' '.join(connect)}",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ])
+
 
 SECURITY_HEADERS = {
-    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
     "X-Frame-Options": "DENY",
     "X-Content-Type-Options": "nosniff",
     # Share links carry their token in the path: never send it to other sites.
@@ -67,6 +76,7 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     for name, value in SECURITY_HEADERS.items():
         response.headers.setdefault(name, value)
+    response.headers.setdefault("Content-Security-Policy", content_security_policy())
     if request.url.path.startswith(("/share/", "/api/share/")):
         # Class lists of children: keep shared pages out of search engines.
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
