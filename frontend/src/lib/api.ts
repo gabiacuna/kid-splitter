@@ -1,5 +1,8 @@
 import axios from 'axios';
-import type { CohortMember, CreatedInvite, GrantableRole, InvitePreview, PendingInvite, Role, ShareLink } from './types';
+import type {
+  ApplySuggestionResponse, Comment, CommentSuggestion, CommentSummary, CommentThread, CohortMember, CreatedInvite,
+  GrantableRole, InvitePreview, PendingInvite, Role, ShareLink,
+} from './types';
 
 export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 /** Default request timeout. Long calls (solve) pass their own `timeout`. */
@@ -89,6 +92,50 @@ export const shareLinksApi = {
   list: (cohortId: string) => api.get<ShareLink[]>(`/cohorts/${cohortId}/share-links`).then((r) => r.data),
   /** Same endpoint the solution's Share button uses. */
   revoke: (solutionId: string) => api.delete(`/solutions/${solutionId}/share`),
+};
+
+// ---------------------------------------------------------------------------
+// Comments (phase 5)
+// ---------------------------------------------------------------------------
+
+export type CommentStatus = 'open' | 'resolved' | 'mentions';
+
+export interface CommentFilter {
+  status: CommentStatus;
+  /** Only threads about this rule or student. Omit for the whole cohort. */
+  target?: { target_type: string; target_id: string };
+}
+
+export interface CreateCommentBody {
+  target_type: string;
+  target_id?: string;
+  parent_id?: string;
+  body: string;
+  mention_ids?: string[];
+  suggestion?: CommentSuggestion;
+}
+
+export const commentsApi = {
+  list: (cohortId: string, filter: CommentFilter) =>
+    api.get<CommentThread[]>(`/cohorts/${cohortId}/comments`, {
+      params: { status: filter.status, target_type: filter.target?.target_type, target_id: filter.target?.target_id },
+    }).then((r) => r.data),
+  summary: (cohortId: string) => api.get<CommentSummary>(`/cohorts/${cohortId}/comments/summary`).then((r) => r.data),
+  markRead: (cohortId: string) => api.post(`/cohorts/${cohortId}/comments/read`),
+  create: (cohortId: string, body: CreateCommentBody) =>
+    api.post<Comment>(`/cohorts/${cohortId}/comments`, body).then((r) => r.data),
+  /** Author only: edits the text and mentions. */
+  edit: (commentId: string, body: { body?: string; mention_ids?: string[] }) =>
+    api.patch<Comment>(`/comments/${commentId}`, body).then((r) => r.data),
+  /** Top-level comments only: the thread's author or an editor. */
+  setResolved: (commentId: string, resolved: boolean) =>
+    api.patch<Comment>(`/comments/${commentId}`, { resolved }).then((r) => r.data),
+  /** Soft delete: the author or the owner. */
+  remove: (commentId: string) => api.delete(`/comments/${commentId}`),
+  applySuggestion: (commentId: string) =>
+    api.post<ApplySuggestionResponse>(`/comments/${commentId}/suggestion/apply`).then((r) => r.data),
+  dismissSuggestion: (commentId: string) =>
+    api.post<Comment>(`/comments/${commentId}/suggestion/dismiss`).then((r) => r.data),
 };
 
 /** Account export URL. Repeats `cohort_id` per cohort; no ids = the owned cohorts (server default). */

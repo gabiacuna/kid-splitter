@@ -55,10 +55,11 @@ function avatarTone(email: string): number {
   return (hash % AVATAR_TONES) + 1;
 }
 
-/** Role as the dialog words it. Owner, then the two grantable roles. */
+/** Role as the dialog words it. Owner, then the three grantable roles. */
 function permissionLabel(role: Role, t: T): string {
   if (role === 'owner') return t('Owner');
   if (role === 'editor') return t('Can edit');
+  if (role === 'commenter') return t('Can comment');
   return t('View only');
 }
 
@@ -159,7 +160,7 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
   // Which row action is awaiting confirmation: 'remove:<id>', 'transfer:<id>', 'revoke-invite:<id>', 'revoke-link:<id>', 'leave'.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<GrantableRole>('viewer');
+  const [inviteRole, setInviteRole] = useState<GrantableRole>('commenter');
   const [inviteError, setInviteError] = useState('');
   const [shownLink, setShownLink] = useState<{ email: string; url: string } | null>(null);
   const [clipboardFailed, setClipboardFailed] = useState(false);
@@ -331,6 +332,7 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
                 }}
               >
                 <option value="editor">{t('Can edit')}</option>
+                <option value="commenter">{t('Can comment')}</option>
                 <option value="viewer">{t('View only')}</option>
                 <option disabled value="">──────────</option>
                 <option value="transfer">{t('Make owner')}</option>
@@ -453,6 +455,7 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
                 disabled={inviteMutation.isPending}
               >
                 <option value="editor">{t('Can edit')}</option>
+                <option value="commenter">{t('Can comment')}</option>
                 <option value="viewer">{t('View only')}</option>
               </select>
             </div>
@@ -539,9 +542,9 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
           <p className="share-cohort-footer-hint">
             <strong>{permissionLabel(inviteRole, t)}</strong>
             {': '}
-            {inviteRole === 'editor'
-              ? t('changes students and rules and generates class lists.')
-              : t('sees everything but changes nothing.')}
+            {inviteRole === 'editor' && t('changes students and rules and generates class lists.')}
+            {inviteRole === 'commenter' && t('sees everything and leaves comments, but changes nothing.')}
+            {inviteRole === 'viewer' && t('sees everything but changes nothing.')}
           </p>
         ) : confirming === 'leave' ? (
           <InlineConfirm

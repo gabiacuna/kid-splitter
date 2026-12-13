@@ -8,12 +8,13 @@ export type ChipOption<V extends string> = { value: V; label: string };
  * Keyboard: Enter/Space/ArrowDown open, ArrowUp/ArrowDown move, Enter picks, Escape/Tab close.
  * Closed, ArrowUp/ArrowDown step the value directly, like a native select.
  */
-export default function TypeChip<V extends string>({ value, options, onChange, label, className = '' }: {
+export default function TypeChip<V extends string>({ value, options, onChange, label, className = '', disabled = false }: {
   value: V;
   options: ChipOption<V>[];
   onChange: (v: V) => void;
   label: string;
   className?: string;
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -73,6 +74,7 @@ export default function TypeChip<V extends string>({ value, options, onChange, l
         aria-controls={open ? listId : undefined}
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         data-value={value}
+        disabled={disabled}
         onClick={() => (open ? setOpen(false) : openMenu())}
         onKeyDown={onKeyDown}
       >

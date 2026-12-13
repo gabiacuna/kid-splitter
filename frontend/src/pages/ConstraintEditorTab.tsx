@@ -13,6 +13,7 @@ import ErrorState from '../components/ErrorState';
 import { errorDetail, httpStatus, loadErrorMessage } from '../lib/errors';
 import { acceptTheirs, changedFields, editorName, mergeServer, rebase, readConflict, savePayload, type ConflictResponse, type Synced } from '../lib/concurrency';
 import ConflictNotice, { type ConflictItem } from '../components/ConflictNotice';
+import CommentBubble from '../components/comments/CommentBubble';
 
 /*
  * Constraint editor (design features 04 + 05).
@@ -125,12 +126,12 @@ function useRowAutosave<T>(
 // Shared controls
 // ---------------------------------------------------------------------------
 
-function StudentSelect({ value, onChange, students, exclude, label }: {
-  value: string; onChange: (v: string) => void; students: Student[]; exclude?: string; label: string;
+function StudentSelect({ value, onChange, students, exclude, label, disabled = false }: {
+  value: string; onChange: (v: string) => void; students: Student[]; exclude?: string; label: string; disabled?: boolean;
 }) {
   const t = useT();
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} disabled={disabled}>
       <option value="">{t('Select student…')}</option>
       {students.filter((s) => s.id !== exclude).map((s) => (
         <option key={s.id} value={s.id}>{s.first_name} {s.last_name}</option>
@@ -139,11 +140,11 @@ function StudentSelect({ value, onChange, students, exclude, label }: {
   );
 }
 
-function WeightSlider({ value, onChange, disabled }: { value: number; onChange: (v: number) => void; disabled?: boolean }) {
+function WeightSlider({ value, onChange, disabled, hard = false }: { value: number; onChange: (v: number) => void; disabled?: boolean; hard?: boolean }) {
   const t = useT();
   const v = Math.round(Math.min(10, Math.max(1, value)));
   return (
-    <div className={`weight-slider-wrap${disabled ? ' is-disabled' : ''}`} title={disabled ? t('Hard rules always apply — weight is ignored') : undefined}>
+    <div className={`weight-slider-wrap${disabled ? ' is-disabled' : ''}`} title={hard ? t('Hard rules always apply — weight is ignored') : undefined}>
       <input
         type="range" min={1} max={10} step={1} value={v} disabled={disabled}
         aria-label={t('Weight (1–10)')}
@@ -154,11 +155,11 @@ function WeightSlider({ value, onChange, disabled }: { value: number; onChange: 
   );
 }
 
-function HardCheckbox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+function HardCheckbox({ checked, onChange, disabled = false }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   const t = useT();
   return (
     <label className="hard-check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={t('Hard rule (must always hold)')} />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={t('Hard rule (must always hold)')} />
       <span className="mobile-only">{t('Hard')}</span>
     </label>
   );
@@ -245,10 +246,14 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
   kind: Kind, draft: T, cohortId: string,
   isComplete: (v: T) => boolean, toBody: (v: T) => object, onRemoved: () => void,
   onCreated?: (id: string) => void,
+  /** The rule as the cache now has it. A newer version (e.g. a comment suggestion was applied) is taken in. */
+  serverRow?: T & { version: number },
 ) {
   const onCreatedRef = useRef(onCreated);
   onCreatedRef.current = onCreated;
   const [c, setC] = useState(draft);
+  const latestC = useRef(c);
+  latestC.current = c;
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [conflict, setConflict] = useState<ConflictResponse<Saved<T>> | null>(null);
@@ -325,6 +330,21 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
     setC((prev) => { const next = { ...prev, ...patch }; schedule(next); return next; });
   }
 
+  // Someone else wrote a newer version of this rule: the fields they changed take their values
+  // ("use theirs"); unsaved edits to other fields are kept and saved on top of it.
+  useEffect(() => {
+    const s = synced.current;
+    if (!serverRow || !s || serverRow.version === s.version) return;
+    const theirs = toBody(serverRow);
+    const changed = Object.keys(changedFields(theirs, s.body));
+    synced.current = { body: theirs, version: serverRow.version };
+    if (changed.length === 0) return;
+    const next = acceptTheirs(latestC.current, s.body, theirs, changed);
+    latestC.current = next;
+    setC(next);
+    schedule(next);
+  }, [serverRow, toBody, schedule]);
+
   /** Keep mine: the conflicting fields are measured against the server's current version, and resent. */
   function keepMine() {
     if (!conflict || !synced.current) return;
@@ -371,29 +391,39 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
 interface RowProps<T> {
   rowKey: string; draft: T; students: Student[]; cohortId: string; onRemoved: (key: string) => void;
   onCreated?: (key: string, id: string) => void;
-  /** Viewers: the row is shown but has no delete control (the fieldset around it disables the inputs). */
+  /** Viewers and commenters: the row is shown with every input disabled and no delete control. */
   readOnly?: boolean;
+  serverRow?: T & { version: number };
+  /** Comment mode on: open threads on this rule. Undefined when the panel is closed (no bubble). */
+  commentCount?: number;
+  canComment?: boolean;
+  onComment?: (kind: Kind, id: string) => void;
 }
 
 // Memoised: a CSV import can create hundreds of rows, each with a full student list.
-const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated, readOnly }:
+const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated, readOnly, serverRow, commentCount, canComment, onComment }:
   RowProps<BinaryDraft> & { badgeId?: number; badgeSeverity?: 'hard' | 'soft' }) {
   const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs } =
-    useConstraintRow('binary', draft, cohortId, isBinaryComplete, binaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id));
+    useConstraintRow('binary', draft, cohortId, isBinaryComplete, binaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id), serverRow);
   const t = useT();
   return (
     <div className={`constraint-row binary${badgeId ? ` conflict conflict-${badgeSeverity}` : ''}${incomplete ? ' incomplete' : ''}`}>
       {badgeId && <span className="conflict-badge" aria-label={t('Conflict {n}', { n: badgeId })}>{badgeId}</span>}
-      <StudentSelect label={t('Student A')} value={c.student_a_id} onChange={(v) => update({ student_a_id: v })} students={students} exclude={c.student_b_id} />
-      <StudentSelect label={t('Student B')} value={c.student_b_id} onChange={(v) => update({ student_b_id: v })} students={students} exclude={c.student_a_id} />
+      <StudentSelect label={t('Student A')} value={c.student_a_id} onChange={(v) => update({ student_a_id: v })} students={students} exclude={c.student_b_id} disabled={readOnly} />
+      <StudentSelect label={t('Student B')} value={c.student_b_id} onChange={(v) => update({ student_b_id: v })} students={students} exclude={c.student_a_id} disabled={readOnly} />
       <TypeChip<BinaryConstraint['type']>
-        value={c.type} label={t('Type')}
+        value={c.type} label={t('Type')} disabled={readOnly}
         options={[{ value: 'together', label: t('Together') }, { value: 'separate', label: t('Separate') }]}
         onChange={(v) => update({ type: v })}
       />
-      <HardCheckbox checked={c.is_hard} onChange={(v) => update({ is_hard: v })} />
-      <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard} />
-      {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
+      <HardCheckbox checked={c.is_hard} disabled={readOnly} onChange={(v) => update({ is_hard: v })} />
+      <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard || readOnly} hard={c.is_hard} />
+      <div className="row-actions">
+        {commentCount !== undefined && c.id && (
+          <CommentBubble count={commentCount} canComment={!!canComment} onClick={() => onComment?.('binary', c.id!)} />
+        )}
+        {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
+      </div>
       {incomplete && <span className="row-hint">{t('Choose both students — the rule saves once it’s complete.')}</span>}
       {error && <span className="form-error row-hint">{error}</span>}
       {conflict && (
@@ -407,9 +437,9 @@ const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, b
   );
 });
 
-const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, readOnly }: RowProps<UnaryDraft>) {
+const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, readOnly, serverRow, commentCount, canComment, onComment }: RowProps<UnaryDraft>) {
   const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs } =
-    useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey));
+    useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey), undefined, serverRow);
   const needsParam = needsTagParam(c.type);
   const t = useT();
   // Tags offered are the ones already on students in this cohort, plus the rule's
@@ -423,23 +453,28 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
   const shownType = c.type === 'max_conflict_peers' ? 'max_flagged_peers' : c.type;
   return (
     <div className={`constraint-row unary${incomplete ? ' incomplete' : ''}`}>
-      <StudentSelect label={t('Student')} value={c.student_id} onChange={(v) => update({ student_id: v })} students={students} />
-      <select value={shownType} aria-label={t('Rule')} onChange={(e) => update({ type: e.target.value as UnaryConstraint['type'] })}>
+      <StudentSelect label={t('Student')} value={c.student_id} onChange={(v) => update({ student_id: v })} students={students} disabled={readOnly} />
+      <select value={shownType} aria-label={t('Rule')} disabled={readOnly} onChange={(e) => update({ type: e.target.value as UnaryConstraint['type'] })}>
         {Object.entries(UNARY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
-      <HardCheckbox checked={c.is_hard} onChange={(v) => update({ is_hard: v })} />
-      <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard} />
-      {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
+      <HardCheckbox checked={c.is_hard} disabled={readOnly} onChange={(v) => update({ is_hard: v })} />
+      <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard || readOnly} hard={c.is_hard} />
+      <div className="row-actions">
+        {commentCount !== undefined && c.id && (
+          <CommentBubble count={commentCount} canComment={!!canComment} onClick={() => onComment?.('unary', c.id!)} />
+        )}
+        {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
+      </div>
       {needsParam && (
         <div className="unary-params">
           <span>{t('At most')}</span>
           <input
-            type="number" min={0} aria-label={t('Maximum in class')} value={c.parameter ?? ''}
+            type="number" min={0} aria-label={t('Maximum in class')} value={c.parameter ?? ''} disabled={readOnly}
             onChange={(e) => update({ parameter: e.target.value === '' ? null : Math.max(0, parseInt(e.target.value) || 0) })}
           />
           <span>{t('classmates with the tag')}</span>
           <select
-            aria-label={t('Tag')} value={c.tag ?? ''} disabled={tagOptions.length === 0}
+            aria-label={t('Tag')} value={c.tag ?? ''} disabled={readOnly || tagOptions.length === 0}
             onChange={(e) => update({ tag: e.target.value || null })}
           >
             <option value="">{tagOptions.length === 0 ? t('No tags yet') : t('Select tag…')}</option>
@@ -525,7 +560,13 @@ function ConflictBanner({ groups, binary, students }: { groups: ConflictGroup[];
 let _tempKey = 0;
 const newKey = () => `new-${++_tempKey}`;
 
-export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnly = false }: { cohortId: string; onGoToSolutions?: () => void; readOnly?: boolean }) {
+export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnly = false, commentCounts, canComment = false, onComment }: {
+  cohortId: string; onGoToSolutions?: () => void; readOnly?: boolean;
+  /** Comment mode: open threads per "<type>:<id>". Undefined hides the bubbles. */
+  commentCounts?: Record<string, number>;
+  canComment?: boolean;
+  onComment?: (kind: Kind, id: string) => void;
+}) {
   const qc = useQueryClient();
   const t = useT();
 
@@ -558,6 +599,9 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
     qc.invalidateQueries({ queryKey: ['constraints', cohortId] });
   }, [qc, cohortId]);
   const [saveState, tracker] = useSaveTracker(onSettled);
+  // Latest saved rules by id, for rows to take in when someone else (or a comment) changed them.
+  const serverBinary = useMemo(() => new Map((constraintData?.binary ?? []).map((b) => [b.id, b])), [constraintData]);
+  const serverUnary = useMemo(() => new Map((constraintData?.unary ?? []).map((u) => [u.id, u])), [constraintData]);
 
   const groups = validation?.conflict_groups ?? [];
   // A rule can sit in several groups; show the lowest number.
@@ -637,7 +681,6 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
             )}
           </div>
         )}
-        <fieldset disabled={readOnly} className="fieldset-reset">
         {binaryRows.length > 0 && (
           <div className="constraint-header">
             <span>{t('Student A')}</span><span>{t('Student B')}</span>
@@ -671,10 +714,13 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
               onRemoved={removeBinary}
               onCreated={binaryCreated}
               readOnly={readOnly}
+              serverRow={r.value.id ? serverBinary.get(r.value.id) : undefined}
+              commentCount={commentCounts ? commentCounts[`binary:${r.value.id}`] ?? 0 : undefined}
+              canComment={canComment}
+              onComment={onComment}
             />
           );
         })}
-        </fieldset>
         {!readOnly && (
           <button type="button" className="add-constraint" onClick={addBinary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
             {t('+ Add constraint')}
@@ -690,7 +736,6 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
               : t('Advanced: class-size and tag limits')}
           </summary>
           <p className="advanced-hint">{t('Rules about a single student — e.g. a smaller class, or at most N classmates with a given tag.')}</p>
-          <fieldset disabled={readOnly} className="fieldset-reset">
           {unaryRows.map((r) => (
             <UnaryRow
               key={r.key}
@@ -700,9 +745,12 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
               cohortId={cohortId}
               onRemoved={removeUnary}
               readOnly={readOnly}
+              serverRow={r.value.id ? serverUnary.get(r.value.id) : undefined}
+              commentCount={commentCounts ? commentCounts[`unary:${r.value.id}`] ?? 0 : undefined}
+              canComment={canComment}
+              onComment={onComment}
             />
           ))}
-          </fieldset>
           {!readOnly && (
             <button type="button" className="add-constraint" onClick={addUnary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
               {t('+ Add advanced rule')}

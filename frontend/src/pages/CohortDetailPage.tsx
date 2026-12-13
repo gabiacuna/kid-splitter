@@ -5,10 +5,10 @@ import api from '../lib/api';
 import type { BinaryConstraint, Cohort, Solution, Student, UnaryConstraint } from '../lib/types';
 import Nav from '../components/Nav';
 import StudentListTab from './StudentListTab';
-import ConstraintEditorTab from './ConstraintEditorTab';
 import SolutionsTab from './SolutionsTab';
 import ShareCohortModal from '../components/ShareCohortModal';
-import { roleName } from '../lib/roles';
+import { canEditRole, roleName } from '../lib/roles';
+import RulesWithComments from './RulesWithComments';
 import { useToast } from '../components/Toast';
 import { useT } from '../i18n';
 import Modal from '../components/Modal';
@@ -226,9 +226,10 @@ export default function CohortDetailPage() {
 
   const n = students.length;
   const numClasses = cohort.num_classes;
-  // Only the owner renames, edits settings, deletes, or shares. Editors change students and rules; viewers only read.
+  // Only the owner renames, edits settings, deletes, or shares. Editors change students and rules.
+  // Commenters and viewers only read; commenters may also leave comments (see RulesWithComments).
   const isOwner = cohort.my_role === 'owner';
-  const canEdit = cohort.my_role !== 'viewer';
+  const canEdit = canEditRole(cohort.my_role);
 
   return (
     <>
@@ -261,6 +262,14 @@ export default function CohortDetailPage() {
           </div>
         </div>
 
+        {!canEdit && (
+          <div className="access-banner" role="note">
+            {cohort.my_role === 'commenter'
+              ? t('You have permission to comment: you can see the rules and leave comments or suggestions, but not change them.')
+              : t('View only: you can see everything but not change or comment.')}
+          </div>
+        )}
+
         <CohortSteps
           tab={tab}
           setTab={setTab}
@@ -270,7 +279,7 @@ export default function CohortDetailPage() {
         />
 
         {tab === 'students' && <StudentListTab cohortId={id!} balanceGender={cohort.balance_gender} readOnly={!canEdit} />}
-        {tab === 'constraints' && <ConstraintEditorTab cohortId={id!} onGoToSolutions={() => setTab('solutions')} readOnly={!canEdit} />}
+        {tab === 'constraints' && <RulesWithComments cohort={cohort} canEdit={canEdit} onGoToSolutions={() => setTab('solutions')} />}
         {tab === 'solutions' && <SolutionsTab cohortId={id!} numStudents={students.length} numClasses={cohort.num_classes} canEdit={canEdit} isOwner={isOwner} />}
       </div>
 

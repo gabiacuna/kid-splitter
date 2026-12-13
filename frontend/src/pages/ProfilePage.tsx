@@ -5,7 +5,7 @@ import { downloadFile } from '../lib/download';
 import api, { accountExportPath } from '../lib/api';
 import type { AccountSummary, Cohort, Teacher } from '../lib/types';
 import { accountSummaryKey, cohortsKey } from '../lib/queryKeys';
-import { roleName } from '../lib/roles';
+import { canEditRole, roleName } from '../lib/roles';
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
 import Nav from '../components/Nav';
@@ -304,7 +304,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
   const list = cohorts ?? [];
   const ownedIds = list.filter((c) => c.my_role === 'owner').map((c) => c.id);
   const selected = picked ?? new Set(ownedIds);
-  const selectable = (c: Cohort) => c.my_role !== 'viewer';
+  const selectable = (c: Cohort) => canEditRole(c.my_role);
   const chosen = list.filter((c) => selected.has(c.id) && selectable(c)).map((c) => c.id);
   // With nothing chosen the server falls back to the owned cohorts: fine only when I own none.
   const canDownload = !!cohorts && (chosen.length > 0 || ownedIds.length === 0) && !busy;
@@ -363,7 +363,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
                         <span className="form-hint" style={{ display: 'block' }}>
                           {canPick
                             ? t('Your role: {role}', { role: roleName(c.my_role, t) })
-                            : t('Viewers can’t export student data')}
+                            : t('Viewers and commenters can’t export student data')}
                         </span>
                       </span>
                     </label>

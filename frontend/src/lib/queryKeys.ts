@@ -6,3 +6,5 @@ export const invitesKey = (cohortId: string) => ['invites', cohortId];
 export const shareLinksKey = (cohortId: string) => ['share-links', cohortId];
 export const invitePreviewKey = (token: string) => ['invite-preview', token];
 export const accountSummaryKey = ['account-summary'] as const;
+export const commentsKey = (cohortId: string) => ['comments', cohortId];
+export const commentSummaryKey = (cohortId: string) => ['comments-summary', cohortId];

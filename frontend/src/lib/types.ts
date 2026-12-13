@@ -4,10 +4,10 @@ export interface Teacher {
   school_name: string;
 }
 
-/** Ordered viewer < editor < owner. */
-export type Role = 'owner' | 'editor' | 'viewer';
+/** Ordered viewer < commenter < editor < owner. */
+export type Role = 'owner' | 'editor' | 'commenter' | 'viewer';
 /** Roles an invite (or a member change) can grant. */
-export type GrantableRole = 'editor' | 'viewer';
+export type GrantableRole = 'editor' | 'commenter' | 'viewer';
 
 /** What deleting the account would do to one owned cohort (GET /account/summary). */
 export interface CohortPlanItem {
@@ -271,4 +271,69 @@ export interface PublicSolutionData {
   cohort_name: string;
   label: string;
   classes: PublicClass[];
+}
+
+
+// ---------------------------------------------------------------------------
+// Comments (phase 5): threads on the cohort, a rule, or a student
+// ---------------------------------------------------------------------------
+
+export type CommentTargetType = 'cohort' | 'student' | 'binary' | 'unary' | 'solution';
+
+export interface CommentPerson {
+  teacher_id: string;
+  email: string;
+}
+
+/** Fields a suggestion can change on a rule. Binary rules use type; unary rules use parameter. */
+export interface CommentSuggestion {
+  type?: BinaryConstraint['type'];
+  is_hard?: boolean;
+  weight?: number;
+  parameter?: number | null;
+}
+
+export type SuggestionStatus = 'applied' | 'dismissed' | null;
+
+export interface Comment {
+  id: string;
+  cohort_id: string;
+  target_type: CommentTargetType;
+  target_id: string | null;
+  /** Human label from the server ("Tomás Rojas y Lucas Muñoz"); null for cohort-level comments and deleted targets. */
+  target_label: string | null;
+  /** The rule or student this comment was about has since been deleted. */
+  target_deleted: boolean;
+  parent_id: string | null;
+  /** Null when the author's account was deleted. */
+  author: CommentPerson | null;
+  /** Empty string for a soft-deleted comment. */
+  body: string;
+  mentions: CommentPerson[];
+  suggestion: CommentSuggestion | null;
+  suggestion_status: SuggestionStatus;
+  resolved_at: string | null;
+  resolved_by: CommentPerson | null;
+  created_at: string;
+  edited_at: string | null;
+  deleted: boolean;
+}
+
+/** A top-level comment plus its replies (one level deep), oldest reply first. */
+export interface CommentThread extends Comment {
+  replies: Comment[];
+}
+
+/** GET /cohorts/{id}/comments/summary. `by_target` keys look like "binary:<id>", counting open threads. */
+export interface CommentSummary {
+  open: number;
+  by_target: Record<string, number>;
+  unread: number;
+  unread_mentions: number;
+}
+
+/** POST /comments/{id}/suggestion/apply: the comment plus the rule as it now is on the server. */
+export interface ApplySuggestionResponse {
+  comment: Comment;
+  constraint: BinaryConstraint | UnaryConstraint;
 }

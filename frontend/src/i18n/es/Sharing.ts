@@ -90,7 +90,7 @@ export default {
   'Choose the cohorts to include. Student data is only exported for cohorts you own or edit. The file always lists the cohorts shared with you, without student data.': 'Elige los grupos que incluir. Los datos de alumnos solo se exportan de los grupos de los que eres propietario o editor. El archivo siempre lista los grupos compartidos contigo, sin datos de alumnos.',
   'All': 'Todos',
   'None': 'Ninguno',
-  'Viewers can’t export student data': 'Los lectores no pueden exportar datos de alumnos',
+  'Viewers and commenters can’t export student data': 'Los lectores y comentaristas no pueden exportar datos de alumnos',
   'Your role: {role}': 'Tu rol: {role}',
   'You have no cohorts yet.': 'Aún no tienes grupos.',
   'Download .xlsx': 'Descargar .xlsx',
