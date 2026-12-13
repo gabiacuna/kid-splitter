@@ -168,4 +168,18 @@ printf '%s' '<value>' | gcloud secrets create DEV_DATABASE_URL --data-file=- --p
 
 Optional variables on the `development` environment: `APP_URL` (e.g. a custom dev domain) and `SECRET_PREFIX` (default `DEV_`; set it to an empty string only if you really want dev to share production's secrets).
 
-Migrations are not part of the pipeline: run `alembic upgrade head` against the direct connection (port `5432`) before merging a change that adds one, or deploy once with `RUN_MIGRATIONS=true`.
+### Migrations in the pipeline
+
+Both deploy jobs run `scripts/migrate.sh` (`alembic upgrade head`) before `deploy.sh`; a failed migration stops the deploy. The app's `DATABASE_URL` secret uses the transaction pooler (port `6543`), which cannot run migrations, so the script reads a separate secret with the **direct** connection (port `5432`):
+
+| Service | Secret |
+|---|---|
+| Production | `MIGRATION_DATABASE_URL` |
+| Dev | `DEV_MIGRATION_DATABASE_URL` |
+
+```bash
+printf '%s' 'postgresql+asyncpg://postgres:<password>@db.<ref>.supabase.co:5432/postgres' \
+  | gcloud secrets create MIGRATION_DATABASE_URL --data-file=- --project kid-splitter-prod   # and DEV_MIGRATION_DATABASE_URL
+```
+
+Create both before the first deploy after this change, or the deploy fails with that instruction. Migrations must stay backwards compatible with the previous release, because the old revision keeps serving until the new one is ready. You can still run `alembic upgrade head` by hand, or deploy with `RUN_MIGRATIONS=true`.

@@ -57,7 +57,7 @@ if [[ "$ENV_NAME" != production ]]; then
   gh api -X PUT "repos/${REPO}/environments/${ENV_NAME}" --input - >/dev/null <<<'{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}'
   gh api -X POST "repos/${REPO}/environments/${ENV_NAME}/deployment-branch-policies" -f name=develop -f type=branch >/dev/null 2>&1 || true
   missing=()
-  for s in DATABASE_URL SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SECRET_KEY; do
+  for s in DATABASE_URL MIGRATION_DATABASE_URL SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SECRET_KEY; do
     gcloud secrets describe "DEV_${s}" --project "$PROJECT_ID" >/dev/null 2>&1 || missing+=("DEV_${s}")
   done
   if ((${#missing[@]})); then

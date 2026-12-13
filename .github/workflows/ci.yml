@@ -73,6 +73,25 @@ jobs:
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@v3
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          uv python install 3.14
+          uv sync --frozen
+
+      # Applies pending Alembic migrations over the direct connection before the new code goes out.
+      # A failed migration stops the deploy. Reads the MIGRATION_DATABASE_URL secret.
+      - name: Run database migrations
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: ./scripts/migrate.sh
+
       # deploy.sh checks the Secret Manager secrets, then runs `gcloud run deploy --source .`
       # (Cloud Build uses the Dockerfile). Defaults: project kid-splitter-prod, us-central1.
       - name: Deploy to Cloud Run
@@ -101,6 +120,24 @@ jobs:
 
       - name: Set up gcloud
         uses: google-github-actions/setup-gcloud@v3
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: "backend/uv.lock"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          uv python install 3.14
+          uv sync --frozen
+
+      - name: Run database migrations (dev)
+        env:
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          SECRET_PREFIX: ${{ vars.SECRET_PREFIX || 'DEV_' }}
+        run: ./scripts/migrate.sh
 
       # Same deploy.sh, another service. Secrets are read as ${SECRET_PREFIX}DATABASE_URL etc.
       # (default DEV_), so dev uses its own database. APP_URL defaults to the service's
