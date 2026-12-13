@@ -23,6 +23,9 @@ if [[ "$url" == *":6543/"* ]]; then
   exit 1
 fi
 
+# SQLAlchemy needs the async driver in the scheme; a plain postgresql:// URL falls back to psycopg2.
+url="$(printf '%s' "$url" | sed -E 's#^postgres(ql)?://#postgresql+asyncpg://#')"
+
 echo "::add-mask::${url}"
 echo "Applying migrations with ${SECRET}..."
 cd backend
