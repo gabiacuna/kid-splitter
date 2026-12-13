@@ -8,14 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..db import get_db
-from ..dependencies import current_teacher, get_cohort_or_403, get_solution_or_403
 from ..limiter import client_ip, limiter
 from ..models.cohort import Cohort
 from ..models.student import Student
 from ..models.constraint import BinaryConstraint, UnaryConstraint
 from ..models.solution import Solution, ClassAssignment
-from ..models.teacher import Teacher
 from ..schemas.solve import SolveRequest, SolveResponse, SolutionOut, SolverMetadata, AssignmentOut, GenderSplit
+from ..permissions import CohortAccess, Role, cohort_role, solution_role
 from ..services.solver import SolverInput, run_solver, evaluate_preferences
 from ..services.export import XLSX_MEDIA_TYPE, build_roster_workbook, content_disposition, safe_filename_stem, VARIANT_NAMES
 from ..services.validator import detect_conflicts, short_display_names
@@ -118,10 +117,10 @@ def _solution_out(sol: Solution, assignments: list[tuple[str, int]], ctx: _Cohor
 async def solve(
     request: Request,
     body: SolveRequest,
-    cohort: Cohort = Depends(get_cohort_or_403),
-    teacher: Teacher = Depends(current_teacher),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     # One load of the cohort serves the pre-check, the solver and the response.
     students, binary, unary = await _load_cohort(db, cohort.id)
     if len(students) <= body.num_classes:
@@ -197,9 +196,10 @@ async def solve(
 
 @router.get("/cohorts/{cohort_id}/solutions", response_model=list[SolutionOut])
 async def list_solutions(
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.viewer)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     solutions = (await db.execute(
         select(Solution)
         .where(Solution.cohort_id == cohort.id)
@@ -213,20 +213,20 @@ async def list_solutions(
 
 @router.get("/solutions/{solution_id}", response_model=SolutionOut)
 async def get_solution(
-    owned: tuple[Solution, Cohort] = Depends(get_solution_or_403),
+    owned: tuple[Solution, Cohort, Role] = Depends(solution_role(Role.viewer)),
     db: AsyncSession = Depends(get_db),
 ):
-    sol, cohort = owned
+    sol, cohort, _ = owned
     assignments = (await _assignments_by_solution(db, [sol.id]))[sol.id]
     return _solution_out(sol, assignments, await _cohort_context(db, cohort.id))
 
 
 @router.get("/solutions/{solution_id}/export.xlsx")
 async def export_solution(
-    owned: tuple[Solution, Cohort] = Depends(get_solution_or_403),
+    owned: tuple[Solution, Cohort, Role] = Depends(solution_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
-    sol, cohort = owned
+    sol, cohort, _ = owned
 
     # Same ordering as GET /cohorts/{id}/students within each class.
     rows = (await db.execute(
@@ -248,9 +248,9 @@ async def export_solution(
 
 @router.delete("/solutions/{solution_id}", status_code=204)
 async def delete_solution(
-    owned: tuple[Solution, Cohort] = Depends(get_solution_or_403),
+    owned: tuple[Solution, Cohort, Role] = Depends(solution_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
-    sol, _ = owned
+    sol, _, _ = owned
     await db.delete(sol)
     await db.commit()

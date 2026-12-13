@@ -6,12 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..db import get_db
-from ..dependencies import get_solution_or_403
+from ..permissions import CohortAccess, Role, cohort_role, solution_role
 from ..limiter import limiter
 from ..models.cohort import Cohort
 from ..models.student import Student
 from ..models.solution import Solution, ClassAssignment
-from ..schemas.share import ShareTokenOut, PublicSolutionOut, PublicClassOut, PublicStudentOut
+from ..schemas.share import ShareLinkOut, ShareTokenOut, PublicSolutionOut, PublicClassOut, PublicStudentOut
 
 router = APIRouter(tags=["share"])
 
@@ -21,10 +21,10 @@ WHITELISTED_TAGS = {"esl", "gifted", "new-student"}
 
 @router.post("/solutions/{solution_id}/share", response_model=ShareTokenOut, status_code=201)
 async def create_share_token(
-    owned: tuple[Solution, Cohort] = Depends(get_solution_or_403),
+    owned: tuple[Solution, Cohort, Role] = Depends(solution_role(Role.owner)),
     db: AsyncSession = Depends(get_db),
 ):
-    sol, _ = owned
+    sol, _, _ = owned
 
     if sol.share_token and sol.share_enabled:
         return ShareTokenOut(
@@ -47,12 +47,36 @@ async def create_share_token(
     )
 
 
-@router.delete("/solutions/{solution_id}/share", status_code=204)
-async def revoke_share_token(
-    owned: tuple[Solution, Cohort] = Depends(get_solution_or_403),
+@router.get("/cohorts/{cohort_id}/share-links", response_model=list[ShareLinkOut])
+async def list_share_links(
+    access: CohortAccess = Depends(cohort_role(Role.owner)),
     db: AsyncSession = Depends(get_db),
 ):
-    sol, _ = owned
+    solutions = (await db.execute(
+        select(Solution)
+        .where(
+            Solution.cohort_id == access.cohort.id,
+            Solution.share_enabled == True,
+            Solution.share_token.is_not(None),
+        )
+        .order_by(Solution.created_at.desc())
+    )).scalars().all()
+    return [
+        ShareLinkOut(
+            solution_id=sol.id,
+            label=sol.label or "",
+            share_url=f"{SHARE_BASE_URL}/share/{sol.share_token}",
+        )
+        for sol in solutions
+    ]
+
+
+@router.delete("/solutions/{solution_id}/share", status_code=204)
+async def revoke_share_token(
+    owned: tuple[Solution, Cohort, Role] = Depends(solution_role(Role.owner)),
+    db: AsyncSession = Depends(get_db),
+):
+    sol, _, _ = owned
 
     sol.share_token = None
     sol.share_enabled = False

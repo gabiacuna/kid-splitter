@@ -4,35 +4,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..db import get_db
-from ..dependencies import current_teacher, get_cohort_or_403
-from ..models.cohort import Cohort
-from ..models.student import Student
+from ..dependencies import current_teacher
 from ..models.constraint import BinaryConstraint, UnaryConstraint
+from ..models.student import Student
 from ..models.teacher import Teacher
 from ..schemas.constraint import (
     BinaryConstraintCreate, BinaryConstraintUpdate, BinaryConstraintOut,
     UnaryConstraintCreate, UnaryConstraintUpdate, UnaryConstraintOut,
     ConstraintListOut, ValidationOut, ConflictGroupOut,
 )
+from ..permissions import CohortAccess, Role, cohort_role, require_access_to
 from ..services.validator import detect_conflicts, short_display_names
 from ..services.csv_import import normalize_name
 
 router = APIRouter(tags=["constraints"])
-
-
-async def _verify_constraint_ownership(
-    constraint,
-    teacher: Teacher,
-    db: AsyncSession,
-) -> None:
-    cohort = await db.scalar(
-        select(Cohort).where(
-            Cohort.id == constraint.cohort_id,
-            Cohort.teacher_id == teacher.id,
-        )
-    )
-    if not cohort:
-        raise HTTPException(status_code=403)
 
 
 async def _student_in_cohort(student_id: str, cohort_id: str, db: AsyncSession) -> bool:
@@ -44,9 +29,10 @@ async def _student_in_cohort(student_id: str, cohort_id: str, db: AsyncSession) 
 
 @router.get("/cohorts/{cohort_id}/constraints", response_model=ConstraintListOut)
 async def list_constraints(
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.viewer)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     # Alphabetical by student A, then student B, as the UI shows them (first + last name),
     # ignoring case and accents; id breaks ties so the order is stable. Sorted in Python because
     # the DB collation may be "C" (then "Álvaro" and "ana" would sort after "Zoe").
@@ -73,9 +59,10 @@ async def list_constraints(
 @router.post("/cohorts/{cohort_id}/constraints/binary", response_model=BinaryConstraintOut, status_code=201)
 async def add_binary_constraint(
     body: BinaryConstraintCreate,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     for sid in (body.student_a_id, body.student_b_id):
         if not await _student_in_cohort(sid, cohort.id, db):
             raise HTTPException(status_code=422, detail="Student not found in this cohort")
@@ -98,9 +85,10 @@ async def add_binary_constraint(
 @router.post("/cohorts/{cohort_id}/constraints/unary", response_model=UnaryConstraintOut, status_code=201)
 async def add_unary_constraint(
     body: UnaryConstraintCreate,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     if not await _student_in_cohort(body.student_id, cohort.id, db):
         raise HTTPException(status_code=422, detail="Student not found in this cohort")
 
@@ -126,10 +114,7 @@ async def update_binary_constraint(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    c = await db.get(BinaryConstraint, constraint_id)
-    if not c:
-        raise HTTPException(status_code=403)
-    await _verify_constraint_ownership(c, teacher, db)
+    c, _, _ = await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
 
     # Students are editable too (the editor autosaves every field).
     new_a = body.student_a_id or c.student_a_id
@@ -162,10 +147,7 @@ async def update_unary_constraint(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    c = await db.get(UnaryConstraint, constraint_id)
-    if not c:
-        raise HTTPException(status_code=403)
-    await _verify_constraint_ownership(c, teacher, db)
+    c, _, _ = await require_access_to(db, UnaryConstraint, constraint_id, teacher, Role.editor)
 
     if body.student_id is not None and body.student_id != c.student_id:
         if not await _student_in_cohort(body.student_id, c.cohort_id, db):
@@ -193,10 +175,7 @@ async def delete_binary_constraint(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    c = await db.get(BinaryConstraint, constraint_id)
-    if not c:
-        raise HTTPException(status_code=403)
-    await _verify_constraint_ownership(c, teacher, db)
+    c, _, _ = await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
     await db.delete(c)
     await db.commit()
 
@@ -207,19 +186,17 @@ async def delete_unary_constraint(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    c = await db.get(UnaryConstraint, constraint_id)
-    if not c:
-        raise HTTPException(status_code=403)
-    await _verify_constraint_ownership(c, teacher, db)
+    c, _, _ = await require_access_to(db, UnaryConstraint, constraint_id, teacher, Role.editor)
     await db.delete(c)
     await db.commit()
 
 
 @router.get("/cohorts/{cohort_id}/constraints/validate", response_model=ValidationOut)
 async def validate_constraints(
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.viewer)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     binary = (await db.execute(
         select(BinaryConstraint).where(BinaryConstraint.cohort_id == cohort.id)
     )).scalars().all()

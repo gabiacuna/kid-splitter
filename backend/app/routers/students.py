@@ -3,11 +3,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..db import get_db
-from ..dependencies import current_teacher, get_cohort_or_403
-from ..models.cohort import Cohort
+from ..dependencies import current_teacher
 from ..models.student import Student
 from ..models.teacher import Teacher
 from ..models.constraint import BinaryConstraint
+from ..permissions import CohortAccess, Role, cohort_role, require_access_to
 from ..schemas.student import (
     StudentCreate, StudentUpdate, StudentOut,
     ImportConfirmRequest, ImportConfirmResponse, ImportPreviewRow, ImportPreviewResponse,
@@ -34,21 +34,6 @@ def is_csv_upload(content_type: str | None, filename: str | None) -> bool:
     if ct in CSV_CONTENT_TYPES:
         return True
     return ct in GENERIC_CONTENT_TYPES and (filename or "").lower().endswith((".csv", ".txt"))
-
-
-async def _verify_student_ownership(
-    student_id: str,
-    teacher: Teacher,
-    db: AsyncSession,
-) -> Student:
-    student = await db.scalar(
-        select(Student)
-        .join(Cohort, Cohort.id == Student.cohort_id)
-        .where(Student.id == student_id, Cohort.teacher_id == teacher.id)
-    )
-    if not student:
-        raise HTTPException(status_code=403)
-    return student
 
 
 def _candidate_out(c: Candidate) -> CandidateOut:
@@ -81,9 +66,10 @@ async def _existing_candidates(db: AsyncSession, cohort_id: str) -> list[Candida
 
 @router.get("/cohorts/{cohort_id}/students", response_model=list[StudentOut])
 async def list_students(
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.viewer)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     result = await db.execute(
         select(Student)
         .where(Student.cohort_id == cohort.id)
@@ -95,9 +81,10 @@ async def list_students(
 @router.post("/cohorts/{cohort_id}/students", response_model=StudentOut, status_code=201)
 async def add_student(
     body: StudentCreate,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     student = Student(
         cohort_id=cohort.id,
         first_name=body.first_name,
@@ -116,9 +103,10 @@ async def add_student(
 async def import_preview(
     file: UploadFile = File(...),
     name_order: str = Form("surname_first"),
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     if not is_csv_upload(file.content_type, file.filename):
         raise HTTPException(status_code=415, detail={"code": "not_csv", "message": "File must be CSV"})
     if name_order not in NAME_ORDERS:
@@ -188,10 +176,11 @@ async def import_preview(
 @router.post("/cohorts/{cohort_id}/students/import/rematch", response_model=PreferenceMatchOut)
 async def import_rematch(
     body: RematchRequest,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
     """Re-resolve one preference name after the teacher edits it in the preview."""
+    cohort = access.cohort
     index = NameIndex(await _existing_candidates(db, cohort.id) + _row_candidates(r for r in body.rows if r.importable))
     return _match_out(match_preference(body.name, index, self_key=row_key(body.self_row_index)))
 
@@ -199,9 +188,10 @@ async def import_rematch(
 @router.post("/cohorts/{cohort_id}/students/import/confirm", response_model=ImportConfirmResponse, status_code=201)
 async def import_confirm(
     body: ImportConfirmRequest,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     existing = {e.id: e for e in await _existing_students(db, cohort.id)}
     students: list[Student] = []
     for row in body.students:
@@ -269,7 +259,7 @@ async def update_student(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    student = await _verify_student_ownership(student_id, teacher, db)
+    student, _, _ = await require_access_to(db, Student, student_id, teacher, Role.editor)
 
     if body.first_name is not None:
         student.first_name = body.first_name
@@ -292,6 +282,6 @@ async def delete_student(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    student = await _verify_student_ownership(student_id, teacher, db)
+    student, _, _ = await require_access_to(db, Student, student_id, teacher, Role.editor)
     await db.delete(student)
     await db.commit()

@@ -5,6 +5,7 @@ Every (endpoint, actor) pair gets its own test with a fresh world: allowed mutat
 DELETE /cohorts/{id} is kept out of the matrix and tested on its own below.
 Needs TEST_DATABASE_URL.
 """
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -125,8 +126,17 @@ async def world(db, make_teacher, make_cohort, add_member):
 def test_matrix_endpoints_are_registered():
     from app.main import app
 
-    registered = {(m, r.path) for r in app.routes if hasattr(r, "methods") for m in r.methods}
-    missing = [f"{method} {path}" for _, method, path, _, _ in ENDPOINTS if (method, path) not in registered]
+    # app.routes holds included routers as wrappers, so read the flattened paths from OpenAPI.
+    # Parameter names are ignored: the constraint routes are {constraint_id}, the matrix says {binary_id}.
+    def shape(path: str) -> str:
+        return re.sub(r"\{\w+\}", "{}", path)
+
+    spec = app.openapi()
+    registered = {(method.upper(), shape(path)) for path, ops in spec["paths"].items() for method in ops}
+    missing = [
+        f"{method} {path}" for _, method, path, _, _ in ENDPOINTS
+        if (method, shape(path)) not in registered
+    ]
     assert missing == []
 
 
