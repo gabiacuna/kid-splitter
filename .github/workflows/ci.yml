@@ -62,7 +62,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npx tsc --noEmit
+          npx tsc --noEmit -p tsconfig.app.json
           npx tsc --noEmit -p e2e/tsconfig.json
           npm run build
 
