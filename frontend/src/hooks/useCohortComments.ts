@@ -1,11 +1,15 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { commentsApi, type CommentFilter, type CreateCommentBody } from '../lib/api';
 import { commentSummaryKey, commentsKey, validationKey } from '../lib/queryKeys';
+import { useLive } from './useCohortChannel';
 
-/** Comments are polled, not pushed (Realtime comes later). Polling pauses while the tab is hidden. */
+/**
+ * Comments poll every 30 s, or every 2 min as a safety net while Realtime is live (it pushes
+ * the changes). Polling pauses while the tab is hidden.
+ */
 export const COMMENT_POLL_MS = 30_000;
-const poll = { refetchInterval: COMMENT_POLL_MS, refetchIntervalInBackground: false } as const;
+export const COMMENT_POLL_LIVE_MS = 120_000;
 
 interface Options {
   filter: CommentFilter;
@@ -20,6 +24,11 @@ interface Options {
  */
 export function useCohortComments(cohortId: string, { filter, threadsEnabled }: Options) {
   const qc = useQueryClient();
+  const live = useLive().status === 'live';
+  const poll = useMemo(() => ({
+    refetchInterval: live ? COMMENT_POLL_LIVE_MS : COMMENT_POLL_MS,
+    refetchIntervalInBackground: false,
+  }), [live]);
   const target = filter.target?.target_id ?? null;
   const targetType = filter.target?.target_type ?? null;
 

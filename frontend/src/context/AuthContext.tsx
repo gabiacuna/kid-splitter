@@ -4,6 +4,7 @@ import api from '../lib/api';
 import { httpStatus } from '../lib/errors';
 import type { Teacher } from '../lib/types';
 import { nextQuery } from '../lib/next';
+import { dropRealtimeSession } from '../lib/realtime';
 
 /**
  * - `loading`: first /auth/me in flight.
@@ -55,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     fetchMe()
-      .then((me) => { if (!cancelled) { setTeacher(me); setStatus('ready'); } })
+      .then((me) => { if (!cancelled) { if (!me) dropRealtimeSession(); setTeacher(me); setStatus('ready'); } })
       .catch(() => { if (!cancelled) setStatus('unreachable'); });
     return () => { cancelled = true; };
   }, [attempt]);
@@ -65,6 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Fired by the api client when a refresh fails mid-session.
     function handleForceLogout() {
+      dropRealtimeSession();
       setTeacher(null);
       navigate('/login', { state: { sessionExpired: true } });
     }
@@ -78,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
+    dropRealtimeSession();
     setTeacher(null);
     navigate(`/login${nextQuery(next)}`);
   }, [navigate]);

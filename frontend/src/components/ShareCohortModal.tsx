@@ -6,6 +6,7 @@ import type { Cohort, CohortMember, CreatedInvite, GrantableRole, PendingInvite,
 import { cohortKey, cohortsKey, invitesKey, membersKey, shareLinksKey } from '../lib/queryKeys';
 import { httpStatus, isNetworkError } from '../lib/errors';
 import { variantName } from '../lib/solutions';
+import { avatarTone, initials } from '../lib/avatars';
 import { timeAgo } from '../lib/timeAgo';
 import { translate, useT } from '../i18n';
 import { useAuth } from '../hooks/useAuth';
@@ -16,7 +17,6 @@ import HelpTip from './HelpTip';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const INVITE_DAYS = 7;
-const AVATAR_TONES = 4;
 
 type T = typeof translate;
 
@@ -37,22 +37,6 @@ async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-/** Initials from the email's local part: ana.torres → AT, maria → MA. */
-function initials(email: string): string {
-  const local = email.split('@')[0] ?? '';
-  const parts = local.split(/[._-]+/).filter(Boolean);
-  const [first = '', second = ''] = parts;
-  const letters = parts.length >= 2 ? first.charAt(0) + second.charAt(0) : local.slice(0, 2);
-  return letters.toUpperCase() || '?';
-}
-
-/** Same email always gets the same avatar colour. */
-function avatarTone(email: string): number {
-  let hash = 0;
-  for (const ch of email) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return (hash % AVATAR_TONES) + 1;
 }
 
 /** Role as the dialog words it. Owner, then the three grantable roles. */

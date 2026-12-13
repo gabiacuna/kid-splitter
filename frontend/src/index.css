@@ -1688,3 +1688,112 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
 @media (max-width: 959px) {
   .rules-comments-grid { gap: 16px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Live collaboration (presence, live changes) and the whiteboard
+   --------------------------------------------------------------------------- */
+
+/* One colour per person, used by avatars, outlines, chips and cursors (see lib/avatars.ts). */
+.presence-tone-1 { --presence: var(--teal); }
+.presence-tone-2 { --presence: var(--lavender); }
+.presence-tone-3 { --presence: var(--coral); }
+.presence-tone-4 { --presence: var(--sage-dark); }
+
+.presence-header { display: flex; align-items: center; gap: 10px; }
+.presence-stack { display: flex; }
+.presence-stack > * + * { margin-left: -8px; }
+.presence-avatar {
+  width: 34px; height: 34px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 2px solid var(--card);
+  background: var(--presence); color: var(--card);
+  font-size: 12px; font-weight: 700;
+}
+.presence-avatar.is-small { width: 22px; height: 22px; border-width: 1.5px; font-size: 9px; }
+.presence-count { font-size: 13px; color: var(--text2); white-space: nowrap; }
+.live-hint { font-size: 12px; color: var(--text3); }
+
+.cohort-step-people { display: inline-flex; margin-top: 4px; }
+.cohort-step-people > * + * { margin-left: -6px; }
+
+.constraint-row.is-live-editing {
+  border-color: var(--presence);
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--presence) 18%, transparent);
+}
+.live-chip {
+  position: absolute; top: -13px; left: 14px; z-index: 1;
+  padding: 2px 10px; border-radius: 999px;
+  background: var(--presence, var(--teal)); color: var(--card);
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.live-chip.is-new { background: var(--teal-light); color: var(--teal-dark); }
+
+.live-toast {
+  position: fixed; left: 50%; bottom: 32px; z-index: 50;
+  transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+  padding: 12px 16px; border-radius: var(--r-sm);
+  background: oklch(26% 0.02 75); color: var(--card);
+  font-size: 14px; box-shadow: var(--shadow-md);
+}
+.live-toast-undo {
+  padding: 4px 6px; border: none; background: none; cursor: pointer;
+  font: inherit; font-weight: 700; color: oklch(88% 0.07 190); text-decoration: underline;
+}
+
+.rules-toolbar { display: flex; justify-content: flex-start; margin-bottom: 10px; }
+.view-toggle { display: inline-flex; gap: 6px; padding: 4px; border-radius: 10px; background: var(--bg2); }
+.view-toggle button {
+  padding: 8px 14px; border: none; border-radius: 8px; background: none;
+  font: inherit; font-size: 14px; font-weight: 600; color: var(--text2); cursor: pointer;
+}
+.view-toggle button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+
+:root {
+  --board-together: oklch(55% 0.11 155);
+  --board-apart: oklch(50% 0.15 28);
+}
+.board-wrap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.board-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--text2); }
+.legend-together { color: var(--board-together); }
+.legend-apart { color: var(--board-apart); }
+.board-help { font-size: 14px; line-height: 1.5; color: var(--text2); }
+.board-empty { font-size: 14px; color: var(--text2); padding: 24px 0; }
+.board {
+  height: 560px; border: 1.5px solid var(--border); border-radius: var(--r-sm);
+  background: var(--bg); overflow: hidden;
+  --xy-background-pattern-color: var(--border);
+}
+.board .board-rule.is-together .react-flow__edge-path { stroke: var(--board-together); stroke-width: 3; stroke-linecap: round; }
+.board .board-rule.is-apart .react-flow__edge-path { stroke: var(--board-apart); stroke-width: 3; stroke-dasharray: 6 6; stroke-linecap: round; }
+.board .board-rule.is-hard .react-flow__edge-path { stroke-width: 6; }
+.board .board-rule.is-hard.is-apart .react-flow__edge-path { stroke-width: 6; }
+.board-student {
+  position: relative; width: 176px; height: 64px; box-sizing: border-box; padding: 8px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: var(--shadow); font-size: 15px; text-align: center;
+}
+.board-student.is-new { border-color: var(--teal); }
+.board-student-name { font-weight: 700; }
+.board-student-tag { font-size: 12px; color: var(--text2); }
+.board-new-badge {
+  position: absolute; top: -10px; right: -6px; padding: 1px 8px; border-radius: 999px;
+  background: var(--teal-light); color: var(--teal-dark); font-size: 11px; font-weight: 700;
+}
+.board-handle { width: 1px; height: 1px; min-width: 0; min-height: 0; opacity: 0; border: 0; }
+.board-cursor { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; display: flex; align-items: flex-start; }
+.board-cursor svg path { fill: var(--presence); }
+.board-cursor-name {
+  margin: 14px 0 0 -4px; padding: 2px 8px; border-radius: 999px;
+  background: var(--presence); color: var(--card); font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.board-popover {
+  position: fixed; z-index: 40; width: 280px;
+  display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: var(--shadow-md);
+}
+.board-popover-title { font-size: 15px; font-weight: 700; }
+.board-popover-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text2); }
+.board-popover-weight { display: flex; align-items: center; gap: 8px; }
+.board-popover-actions { display: flex; justify-content: space-between; gap: 8px; }

@@ -1,4 +1,4 @@
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { BinaryConstraint, UnaryConstraint, Student, ConflictGroup, ValidationResult, RowEditor } from '../lib/types';
@@ -14,6 +14,7 @@ import { errorDetail, httpStatus, loadErrorMessage } from '../lib/errors';
 import { acceptTheirs, changedFields, editorName, mergeServer, rebase, readConflict, savePayload, type ConflictResponse, type Synced } from '../lib/concurrency';
 import ConflictNotice, { type ConflictItem } from '../components/ConflictNotice';
 import CommentBubble from '../components/comments/CommentBubble';
+import { useLive, type Person } from '../hooks/useCohortChannel';
 
 /*
  * Constraint editor (design features 04 + 05).
@@ -29,6 +30,11 @@ import CommentBubble from '../components/comments/CommentBubble';
 
 const SAVE_DEBOUNCE_MS = 500;
 const MAX_CHIPS = 5;
+/** How long the "New · added by" chip and a just-created rule are given special treatment. */
+const NOTICE_MS = 8_000;
+const CREATE_GRACE_MS = 5_000;
+
+interface LiveNotice { id: number; text: string; onUndo?: () => void }
 
 /** Drafts of new rows have no id, version or editor yet. */
 type BinaryDraft = Omit<BinaryConstraint, 'id' | 'version' | 'updated_by'> & Partial<Pick<BinaryConstraint, 'id' | 'version' | 'updated_by'>>;
@@ -230,6 +236,22 @@ function conflictItems(kind: Kind, fields: string[], mine: object, theirs: objec
   });
 }
 
+/** «Camila Rojas y Pedro Soto: juntos», the way the notice names a deleted rule. */
+function binaryRuleLabel(v: BinaryDraft, students: Student[], t: TFn): string {
+  const name = (id: string) => {
+    const s = students.find((x) => x.id === id);
+    return s ? `${s.first_name} ${s.last_name}` : '?';
+  };
+  const type = v.type === 'together' ? t('Together') : t('Separate');
+  return `${t('{a} and {b}', { a: name(v.student_a_id), b: name(v.student_b_id) })}: ${type.toLowerCase()}`;
+}
+
+function unaryRuleLabel(v: UnaryDraft, students: Student[], t: TFn): string {
+  const s = students.find((x) => x.id === v.student_id);
+  const name = s ? `${s.first_name} ${s.last_name}` : '?';
+  return `${name}: ${unaryLabels(t)[v.type] ?? v.type}`;
+}
+
 const isBinaryComplete = (v: BinaryDraft) => !!v.student_a_id && !!v.student_b_id && v.student_a_id !== v.student_b_id;
 const binaryBody = (v: BinaryDraft) => ({
   student_a_id: v.student_a_id, student_b_id: v.student_b_id, type: v.type, is_hard: v.is_hard, weight: v.weight,
@@ -240,6 +262,26 @@ const unaryBody = (v: UnaryDraft) => ({
   student_id: v.student_id, type: v.type, is_hard: v.is_hard, weight: v.weight,
   tag: needsTagParam(v.type) ? v.tag : null, parameter: needsTagParam(v.type) ? v.parameter : null,
 });
+
+/** Live state for one rule: who has it focused (another teacher) and who added it a moment ago. */
+function useRuleLive(ruleKey: string | null) {
+  const live = useLive();
+  const editor = ruleKey ? live.editorOf(ruleKey) : undefined;
+  const by = ruleKey ? live.recentlyAdded.get(ruleKey) : undefined;
+  return { editor, addedBy: by && by !== live.me ? by : undefined };
+}
+
+/** The chip on a rule's top edge: "Ana está editando", or "Nueva · la agregó Luis" for ~10 s. */
+function LiveChip({ editor, addedBy }: { editor?: Person; addedBy?: string }) {
+  const t = useT();
+  const live = useLive();
+  if (editor) return <span className={`live-chip presence-tone-${editor.tone}`}>{t('{name} is editing', { name: editor.name })}</span>;
+  if (addedBy) {
+    const who = live.people.find((p) => p.teacherId === addedBy)?.name ?? t('Someone');
+    return <span className="live-chip is-new" role="status">{t('New · added by {name}', { name: who })}</span>;
+  }
+  return null;
+}
 
 /** State, autosave, conflicts and delete for one editable rule row; only the JSX differs per kind. */
 function useConstraintRow<T extends { id?: string; version?: number; updated_by?: RowEditor | null }>(
@@ -326,24 +368,50 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
     setError(typeof detail === 'string' ? detail : t('Couldn’t save this rule. Check it and try again.'));
   });
 
+  // Focus anywhere in the row: presence says which rule this teacher is on. Remote changes wait
+  // until focus leaves the row, so nothing is overwritten under the cursor.
+  const { setEditing } = useLive();
+  const [focused, setFocused] = useState(false);
+  const holding = useRef(false);
+  const focusProps = {
+    onFocus: () => {
+      holding.current = true;
+      setFocused(true);
+      if (idRef.current) setEditing(`${kind}:${idRef.current}`);
+    },
+    onBlur: (e: FocusEvent<HTMLDivElement>) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+      holding.current = false;
+      setFocused(false);
+      setEditing(null);
+    },
+  };
+  // A row removed while focused never gets a blur: clear its presence on unmount.
+  useEffect(() => () => { if (holding.current) setEditing(null); }, [setEditing]);
+
   function update(patch: Partial<T>) {
     setC((prev) => { const next = { ...prev, ...patch }; schedule(next); return next; });
   }
 
-  // Someone else wrote a newer version of this rule: the fields they changed take their values
-  // ("use theirs"); unsaved edits to other fields are kept and saved on top of it.
+  // Someone else wrote a newer version of this rule. Fields they changed take their values, except
+  // fields with unsaved edits of ours, which keep ours and are saved on top of their version. Held
+  // while this row has focus.
   useEffect(() => {
     const s = synced.current;
-    if (!serverRow || !s || serverRow.version === s.version) return;
+    if (!serverRow || !s || serverRow.version === s.version || focused) return;
     const theirs = toBody(serverRow);
-    const changed = Object.keys(changedFields(theirs, s.body));
+    const remote = Object.keys(changedFields(theirs, s.body));
+    const cur = latestC.current;
+    const dirty = new Set(Object.keys(changedFields(toBody(cur), s.body)));
     synced.current = { body: theirs, version: serverRow.version };
-    if (changed.length === 0) return;
-    const next = acceptTheirs(latestC.current, s.body, theirs, changed);
-    latestC.current = next;
-    setC(next);
-    schedule(next);
-  }, [serverRow, toBody, schedule]);
+    const take = remote.filter((f) => !dirty.has(f));
+    if (take.length > 0) {
+      const next = { ...cur, ...Object.fromEntries(take.map((f) => [f, (theirs as Record<string, unknown>)[f]])) } as T;
+      latestC.current = next;
+      setC(next);
+    }
+    if (dirty.size > 0) schedule(latestC.current);
+  }, [serverRow, toBody, schedule, focused]);
 
   /** Keep mine: the conflicting fields are measured against the server's current version, and resent. */
   function keepMine() {
@@ -384,7 +452,7 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
 
   return {
     c, update, error, deleting, handleDelete, incomplete: !idRef.current && !isComplete(c),
-    conflict, keepMine, takeTheirs,
+    conflict, keepMine, takeTheirs, focusProps,
   };
 }
 
@@ -403,11 +471,16 @@ interface RowProps<T> {
 // Memoised: a CSV import can create hundreds of rows, each with a full student list.
 const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated, readOnly, serverRow, commentCount, canComment, onComment }:
   RowProps<BinaryDraft> & { badgeId?: number; badgeSeverity?: 'hard' | 'soft' }) {
-  const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs } =
+  const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs, focusProps } =
     useConstraintRow('binary', draft, cohortId, isBinaryComplete, binaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id), serverRow);
   const t = useT();
+  const { editor, addedBy } = useRuleLive(c.id ? `binary:${c.id}` : null);
   return (
-    <div className={`constraint-row binary${badgeId ? ` conflict conflict-${badgeSeverity}` : ''}${incomplete ? ' incomplete' : ''}`}>
+    <div
+      className={`constraint-row binary${badgeId ? ` conflict conflict-${badgeSeverity}` : ''}${incomplete ? ' incomplete' : ''}${editor ? ` is-live-editing presence-tone-${editor.tone}` : ''}`}
+      {...focusProps}
+    >
+      <LiveChip editor={editor} addedBy={addedBy} />
       {badgeId && <span className="conflict-badge" aria-label={t('Conflict {n}', { n: badgeId })}>{badgeId}</span>}
       <StudentSelect label={t('Student A')} value={c.student_a_id} onChange={(v) => update({ student_a_id: v })} students={students} exclude={c.student_b_id} disabled={readOnly} />
       <StudentSelect label={t('Student B')} value={c.student_b_id} onChange={(v) => update({ student_b_id: v })} students={students} exclude={c.student_a_id} disabled={readOnly} />
@@ -437,11 +510,12 @@ const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, b
   );
 });
 
-const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, readOnly, serverRow, commentCount, canComment, onComment }: RowProps<UnaryDraft>) {
-  const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs } =
-    useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey), undefined, serverRow);
+const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, onCreated, readOnly, serverRow, commentCount, canComment, onComment }: RowProps<UnaryDraft>) {
+  const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs, focusProps } =
+    useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id), serverRow);
   const needsParam = needsTagParam(c.type);
   const t = useT();
+  const { editor, addedBy } = useRuleLive(c.id ? `unary:${c.id}` : null);
   // Tags offered are the ones already on students in this cohort, plus the rule's
   // current tag so a rule saved before that tag was removed still shows it.
   const tagOptions = useMemo(() => {
@@ -452,7 +526,11 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
   const UNARY_LABELS = unaryLabels(t);
   const shownType = c.type === 'max_conflict_peers' ? 'max_flagged_peers' : c.type;
   return (
-    <div className={`constraint-row unary${incomplete ? ' incomplete' : ''}`}>
+    <div
+      className={`constraint-row unary${incomplete ? ' incomplete' : ''}${editor ? ` is-live-editing presence-tone-${editor.tone}` : ''}`}
+      {...focusProps}
+    >
+      <LiveChip editor={editor} addedBy={addedBy} />
       <StudentSelect label={t('Student')} value={c.student_id} onChange={(v) => update({ student_id: v })} students={students} disabled={readOnly} />
       <select value={shownType} aria-label={t('Rule')} disabled={readOnly} onChange={(e) => update({ type: e.target.value as UnaryConstraint['type'] })}>
         {Object.entries(UNARY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -620,11 +698,116 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
     }
   }, [constraintData]);
 
-  const removeBinary = useCallback((key: string) => setBinaryRows((rows) => rows!.filter((x) => x.key !== key)), []);
-  const binaryCreated = useCallback((key: string, id: string) => setBinaryRows((rows) => rows!.map((x) => (
-    x.key === key && x.value.id !== id ? { ...x, value: { ...x.value, id } } : x
-  ))), []);
-  const removeUnary = useCallback((key: string) => setUnaryRows((rows) => rows!.filter((x) => x.key !== key)), []);
+  // Live: rows others add appear here; rows others delete leave, with an Undo for editors.
+  const live = useLive();
+  const { showToast } = useToast();
+  const [notice, setNotice] = useState<LiveNotice | null>(null);
+  /** Rules this page removed. A fetch that started before the delete may still list them. */
+  const gone = useRef(new Set<string>());
+  /** Rules this page created a moment ago: a fetch that began before the save may not list them yet. */
+  const grace = useRef(new Map<string, number>());
+  const binaryRowsRef = useRef(binaryRows);
+  binaryRowsRef.current = binaryRows;
+  const unaryRowsRef = useRef(unaryRows);
+  unaryRowsRef.current = unaryRows;
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  /** Undo of a delete: the rule is posted again with the same fields (it gets a new id). */
+  const restoreBinary = useCallback(async (v: BinaryDraft) => {
+    setNotice(null);
+    try {
+      const res = await api.post<BinaryConstraint>(`/cohorts/${cohortId}/constraints/binary`, binaryBody(v));
+      qc.setQueryData<ConstraintCache>(['constraints', cohortId], (old) => old && { ...old, binary: [...old.binary, res.data] });
+      setBinaryRows((rows) => [...(rows ?? []), { key: res.data.id, value: res.data }]);
+    } catch {
+      showToast(t('Couldn’t restore this rule. Try again.'), 'error');
+    }
+  }, [cohortId, qc, showToast, t]);
+  const restoreUnary = useCallback(async (v: UnaryDraft) => {
+    setNotice(null);
+    try {
+      const res = await api.post<UnaryConstraint>(`/cohorts/${cohortId}/constraints/unary`, unaryBody(v));
+      qc.setQueryData<ConstraintCache>(['constraints', cohortId], (old) => old && { ...old, unary: [...old.unary, res.data] });
+      setUnaryRows((rows) => [...(rows ?? []), { key: res.data.id, value: res.data }]);
+    } catch {
+      showToast(t('Couldn’t restore this rule. Try again.'), 'error');
+    }
+  }, [cohortId, qc, showToast, t]);
+
+  useEffect(() => {
+    if (!constraintData || binaryRows === null || unaryRows === null) return;
+    const now = Date.now();
+    const recentlyCreated = (key: string) => (grace.current.get(key) ?? 0) > now;
+    const deletedBy = (key: string) => live.deletedBy(key);
+    const who = (key: string) => {
+      const by = deletedBy(key);
+      return (by && live.people.find((p) => p.teacherId === by)?.name) || t('Someone');
+    };
+
+    const haveB = new Set(binaryRows.map((r) => r.value.id));
+    const serverB = new Set(constraintData.binary.map((b) => b.id));
+    const addB = constraintData.binary.filter((b) => !haveB.has(b.id) && !gone.current.has(`binary:${b.id}`));
+    const goneB = binaryRows.filter((r) => r.value.id && !serverB.has(r.value.id) && !recentlyCreated(`binary:${r.value.id}`));
+
+    const haveU = new Set(unaryRows.map((r) => r.value.id));
+    const serverU = new Set(constraintData.unary.map((u) => u.id));
+    const addU = constraintData.unary.filter((u) => !haveU.has(u.id) && !gone.current.has(`unary:${u.id}`));
+    const goneU = unaryRows.filter((r) => r.value.id && !serverU.has(r.value.id) && !recentlyCreated(`unary:${r.value.id}`));
+
+    if (addB.length) setBinaryRows((rows) => [...(rows ?? []), ...addB.map((b) => ({ key: b.id, value: b }))]);
+    if (addU.length) setUnaryRows((rows) => [...(rows ?? []), ...addU.map((u) => ({ key: u.id, value: u }))]);
+
+    const removed: { rowKey: string; key: string; label: string; restore: () => void }[] = [];
+    for (const r of goneB) {
+      const key = `binary:${r.value.id}`;
+      gone.current.add(key);
+      removed.push({ rowKey: r.key, key, label: binaryRuleLabel(r.value, students, t), restore: () => void restoreBinary(r.value) });
+    }
+    for (const r of goneU) {
+      const key = `unary:${r.value.id}`;
+      gone.current.add(key);
+      removed.push({ rowKey: r.key, key, label: unaryRuleLabel(r.value, students, t), restore: () => void restoreUnary(r.value) });
+    }
+    if (removed.length === 0) return;
+    const binaryKeys = new Set(removed.filter((x) => x.key.startsWith('binary:')).map((x) => x.rowKey));
+    const unaryKeys = new Set(removed.filter((x) => x.key.startsWith('unary:')).map((x) => x.rowKey));
+    if (binaryKeys.size) setBinaryRows((rows) => rows!.filter((x) => !binaryKeys.has(x.key)));
+    if (unaryKeys.size) setUnaryRows((rows) => rows!.filter((x) => !unaryKeys.has(x.key)));
+    // Our own deletes are already on screen: only other teachers' deletes get a notice.
+    const others = removed.filter((x) => deletedBy(x.key) !== live.me);
+    const first = others[0];
+    if (first) {
+      setNotice({
+        id: Date.now(),
+        text: t('{name} deleted «{label}»', { name: who(first.key), label: first.label }),
+        onUndo: readOnly ? undefined : first.restore,
+      });
+    }
+  }, [constraintData, binaryRows, unaryRows, students, live, t, readOnly, restoreBinary, restoreUnary]);
+
+  const removeBinary = useCallback((key: string) => {
+    const row = binaryRowsRef.current?.find((x) => x.key === key);
+    if (row?.value.id) gone.current.add(`binary:${row.value.id}`);
+    setBinaryRows((rows) => rows!.filter((x) => x.key !== key));
+  }, []);
+  const binaryCreated = useCallback((key: string, id: string) => {
+    grace.current.set(`binary:${id}`, Date.now() + CREATE_GRACE_MS);
+    setBinaryRows((rows) => rows!.map((x) => (x.key === key && x.value.id !== id ? { ...x, value: { ...x.value, id } } : x)));
+  }, []);
+  const removeUnary = useCallback((key: string) => {
+    const row = unaryRowsRef.current?.find((x) => x.key === key);
+    if (row?.value.id) gone.current.add(`unary:${row.value.id}`);
+    setUnaryRows((rows) => rows!.filter((x) => x.key !== key));
+  }, []);
+  const unaryCreated = useCallback((key: string, id: string) => {
+    grace.current.set(`unary:${id}`, Date.now() + CREATE_GRACE_MS);
+    setUnaryRows((rows) => rows!.map((x) => (x.key === key && x.value.id !== id ? { ...x, value: { ...x.value, id } } : x)));
+  }, []);
 
   function addBinary() {
     setBinaryRows((rows) => [...(rows ?? []), {
@@ -744,6 +927,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
               students={students}
               cohortId={cohortId}
               onRemoved={removeUnary}
+              onCreated={unaryCreated}
               readOnly={readOnly}
               serverRow={r.value.id ? serverUnary.get(r.value.id) : undefined}
               commentCount={commentCounts ? commentCounts[`unary:${r.value.id}`] ?? 0 : undefined}
@@ -757,6 +941,14 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
             </button>
           )}
         </details>
+        )}
+        {notice && (
+          <div className="live-toast" role="status">
+            <span>{notice.text}</span>
+            {notice.onUndo && (
+              <button type="button" className="live-toast-undo" onClick={notice.onUndo}>{t('Undo')}</button>
+            )}
+          </div>
         )}
       </div>
     </SaveTrackerContext.Provider>
