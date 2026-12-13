@@ -33,6 +33,12 @@ def _require_test_db_url() -> str:
             "TEST_DATABASE_URL is not set. Point it at a disposable Postgres database, e.g. "
             "postgresql+asyncpg://postgres:test@localhost:5433/kidsplitter_test"
         )
+    # The fixtures DROP SCHEMA public: refuse anything that isn't a local throwaway database,
+    # so a copied DATABASE_URL can never wipe the dev or production project.
+    from sqlalchemy.engine import make_url
+    host = make_url(url).host or ""
+    if host not in {"localhost", "127.0.0.1", "::1"}:
+        pytest.fail(f"TEST_DATABASE_URL must point at a local database, not {host!r}")
     return url
 
 
