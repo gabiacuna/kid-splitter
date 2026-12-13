@@ -16,7 +16,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 from app.db import Base
-from app.models import teacher, cohort, student, constraint, solution  # noqa: F401
+from app.models import teacher, cohort, student, constraint, solution, membership  # noqa: F401
 
 target_metadata = Base.metadata
 
