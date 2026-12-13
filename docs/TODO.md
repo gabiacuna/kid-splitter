@@ -2,6 +2,34 @@
 
 Things to do later that aren't planned features yet. Newest first.
 
+- [ ] **Audit what the Realtime access token exposes** (added 2026-12-13).
+  Live collaboration (presence, live updates) needs the Supabase access token in the browser:
+  `GET /api/auth/realtime-token` hands it to `supabase.realtime.setAuth()`. That weakens the
+  httpOnly-cookie design, because a script injected into the page (XSS) could copy the token and
+  use it from elsewhere until it expires. Check, and fix anything that fails:
+  - **No XSS sinks.** Nothing renders user text as HTML: no `dangerouslySetInnerHTML`, no
+    `innerHTML`, no `href`/`src` built from user input (comments, student names, notes, cohort
+    names, emails). Comment bodies and @mentions in particular must render as plain text.
+  - **CSP stays strict.** `script-src 'self'` with no `'unsafe-inline'`/`'unsafe-eval'`;
+    `connect-src` adds only the project's Supabase Realtime host (`wss://<ref>.supabase.co`),
+    not a wildcard. No third-party scripts.
+  - **Token endpoint.** Same-origin only (no CORS), `Cache-Control: no-store`, rate limited,
+    401 when signed out, never logged (check Cloud Run request logs and error reporting).
+  - **Token handling in the browser.** Kept in memory only, never in `localStorage`,
+    `sessionStorage`, URLs or error messages; refreshed before it expires; dropped on logout.
+  - **Token lifetime.** Supabase JWT expiry is 1 hour or less, and refresh-token rotation and
+    reuse detection are on (Authentication → Sessions).
+  - **Channel access.** Realtime "Allow public access" is off. The `realtime.messages` policy
+    lets a user join `cohort:<id>` only when their JWT email belongs to a member of that cohort;
+    tests prove a non-member and a removed member can't subscribe or send.
+  - **What travels over Realtime.** Broadcast payloads carry ids, versions and changed field
+    names only, never student names, gender, tags or notes; presence carries only the member's
+    teacher id, email and current tab/rule id. Clients load the rows through the API, which
+    checks roles.
+  - **What the token can do outside our app.** The token is also valid against Supabase's REST
+    and GraphQL APIs. Confirm that all app tables stay locked there (migration 004: RLS on, no
+    grants to `anon`/`authenticated`), including tables added later.
+
 - [ ] **Move production to `kid-splitter.com`** (added 2026-12-08).
   `deploy.sh` now defaults `APP_URL` to `https://kid-splitter.com`. Before the next deploy to
   `main`, finish the steps in `docs/deployment/gcp-supabase.md` → "Custom domain", and in
