@@ -11,8 +11,8 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
-ROLES = ["stranger", "viewer", "editor", "owner"]
-RANK = {"viewer": 1, "editor": 2, "owner": 3}
+ROLES = ["stranger", "viewer", "commenter", "editor", "owner"]
+RANK = {"viewer": 1, "commenter": 2, "editor": 3, "owner": 4}
 CSV = "Nombre,Apellido\nCarla,Muñoz\n".encode()
 
 # (name, method, path template, min role, request kwargs from the world, or None)
@@ -24,6 +24,12 @@ ENDPOINTS = [
     ("constraints.validate", "GET", "/api/cohorts/{cohort_id}/constraints/validate", "viewer", None),
     ("solutions.list", "GET", "/api/cohorts/{cohort_id}/solutions", "viewer", None),
     ("solution.get", "GET", "/api/solutions/{solution_id}", "viewer", None),
+    ("comments.list", "GET", "/api/cohorts/{cohort_id}/comments", "viewer", None),
+    ("comments.summary", "GET", "/api/cohorts/{cohort_id}/comments/summary", "viewer", None),
+    ("comments.read", "POST", "/api/cohorts/{cohort_id}/comments/read", "viewer", None),
+    # commenter and up
+    ("comment.create", "POST", "/api/cohorts/{cohort_id}/comments", "commenter",
+     lambda w: {"json": {"target_type": "cohort", "body": "Hola, equipo"}}),
     # editor and up
     ("students.create", "POST", "/api/cohorts/{cohort_id}/students", "editor",
      lambda w: {"json": {"first_name": "Caro", "last_name": "Lee"}}),
@@ -69,7 +75,7 @@ MATRIX = [
 
 @pytest.fixture
 async def world(db, make_teacher, make_cohort, add_member):
-    """Cohort C: owner, editor, viewer as members, two students, a binary and a unary
+    """Cohort C: owner, editor, commenter, viewer as members, two students, a binary and a unary
     constraint, one solution. A stranger owns a cohort of their own."""
     from app.models.constraint import BinaryConstraint, UnaryConstraint
     from app.models.solution import ClassAssignment, Solution
@@ -77,11 +83,13 @@ async def world(db, make_teacher, make_cohort, add_member):
 
     owner = await make_teacher(school="Colegio Owner")
     editor = await make_teacher(school="Colegio Editor")
+    commenter = await make_teacher(school="Colegio Comenta")
     viewer = await make_teacher(school="Colegio Viewer")
     stranger = await make_teacher(school="Colegio Extraño")
 
     cohort = await make_cohort(owner, name="3B")
     await add_member(cohort, editor, "editor")
+    await add_member(cohort, commenter, "commenter")
     await add_member(cohort, viewer, "viewer")
     stranger_cohort = await make_cohort(stranger, name="Stranger 1A")
 
@@ -110,7 +118,7 @@ async def world(db, make_teacher, make_cohort, add_member):
     await db.commit()
 
     return SimpleNamespace(
-        owner=owner, editor=editor, viewer=viewer, stranger=stranger,
+        owner=owner, editor=editor, commenter=commenter, viewer=viewer, stranger=stranger,
         cohort=cohort, stranger_cohort=stranger_cohort,
         s1=s1, s2=s2, binary=binary, unary=unary, solution=solution,
         ids={
@@ -158,7 +166,7 @@ async def test_role_matrix(world, client_as, endpoint, actor):
 
 @pytest.mark.parametrize(
     "actor, expected_status",
-    [("stranger", 404), ("viewer", 403), ("editor", 403), ("owner", 204)],
+    [("stranger", 404), ("viewer", 403), ("commenter", 403), ("editor", 403), ("owner", 204)],
 )
 async def test_delete_cohort_is_owner_only(world, client_as, db, actor, expected_status):
     from app.models.cohort import Cohort
@@ -172,7 +180,7 @@ async def test_delete_cohort_is_owner_only(world, client_as, db, actor, expected
 
 @pytest.mark.parametrize(
     "actor, expected_role",
-    [("owner", "owner"), ("editor", "editor"), ("viewer", "viewer")],
+    [("owner", "owner"), ("editor", "editor"), ("commenter", "commenter"), ("viewer", "viewer")],
 )
 async def test_list_cohorts_shows_my_role_and_owner(world, client_as, actor, expected_role):
     resp = await client_as(getattr(world, actor)).get("/api/cohorts")
