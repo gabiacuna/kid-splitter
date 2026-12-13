@@ -170,7 +170,7 @@ Optional variables on the `development` environment: `APP_URL` (e.g. a custom de
 
 ### Migrations in the pipeline
 
-Both deploy jobs run `scripts/migrate.sh` (`alembic upgrade head`) before `deploy.sh`; a failed migration stops the deploy. The app's `DATABASE_URL` secret uses the transaction pooler (port `6543`), which cannot run migrations, so the script reads a separate secret with the **direct** connection (port `5432`):
+Both deploy jobs run `scripts/migrate.sh` (`alembic upgrade head`) before `deploy.sh`; a failed migration stops the deploy. The app's `DATABASE_URL` secret uses the transaction pooler (port `6543`), which cannot run migrations, so the script reads a separate secret with the **session-pooler** connection (port `5432`, same host and user as `DATABASE_URL`):
 
 | Service | Secret |
 |---|---|
@@ -178,7 +178,7 @@ Both deploy jobs run `scripts/migrate.sh` (`alembic upgrade head`) before `deplo
 | Dev | `DEV_MIGRATION_DATABASE_URL` |
 
 ```bash
-printf '%s' 'postgresql+asyncpg://postgres:<password>@db.<ref>.supabase.co:5432/postgres' \
+printf '%s' 'postgresql+asyncpg://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
   | gcloud secrets create MIGRATION_DATABASE_URL --data-file=- --project kid-splitter-prod   # and DEV_MIGRATION_DATABASE_URL
 ```
 
