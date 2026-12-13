@@ -25,17 +25,17 @@ async def world(db, make_teacher, make_cohort, add_member):
     return SimpleNamespace(owner=owner, editor=editor, viewer=viewer, stranger=stranger, cohort=cohort)
 
 
+# Reads go to the database. Column selects and populate_existing avoid expire_all(), which would
+# also expire the fixture objects and turn their next attribute access into an async lazy load.
 async def _roles(db, cohort_id: str) -> dict[str, str]:
-    db.expire_all()
     rows = (await db.execute(
-        select(CohortMember).where(CohortMember.cohort_id == cohort_id)
-    )).scalars().all()
-    return {m.teacher_id: m.role for m in rows}
+        select(CohortMember.teacher_id, CohortMember.role).where(CohortMember.cohort_id == cohort_id)
+    )).all()
+    return {teacher_id: role for teacher_id, role in rows}
 
 
 async def _cohort_teacher_id(db, cohort_id: str) -> str:
-    db.expire_all()
-    return (await db.get(Cohort, cohort_id)).teacher_id
+    return (await db.get(Cohort, cohort_id, populate_existing=True)).teacher_id
 
 
 def _members_url(w) -> str:

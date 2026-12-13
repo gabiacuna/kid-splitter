@@ -41,14 +41,14 @@ async def _create(client, w, email="ana@ejemplo.cl", role="editor") -> dict:
     return resp.json()
 
 
+# populate_existing reloads from the database without expire_all(), which would also expire
+# the fixture objects (see test_members.py).
 async def _invite_row(db, invite_id: str) -> CohortInvite:
-    db.expire_all()
-    return await db.get(CohortInvite, invite_id)
+    return await db.get(CohortInvite, invite_id, populate_existing=True)
 
 
 async def _membership(db, cohort_id: str, teacher_id: str) -> CohortMember | None:
-    db.expire_all()
-    return await db.get(CohortMember, (cohort_id, teacher_id))
+    return await db.get(CohortMember, (cohort_id, teacher_id), populate_existing=True)
 
 
 # --- create ---------------------------------------------------------------------
@@ -184,13 +184,12 @@ async def test_list_hides_accepted_revoked_and_expired(world, client_as, db):
     expired = await _create(owner, world, email="carla@ejemplo.cl")
     pending = await _create(owner, world, email="dani@ejemplo.cl")
 
-    db.expire_all()
     for invite_id, values in [
         (accepted["id"], {"accepted_at": datetime.now(timezone.utc), "accepted_by": world.invitee.id}),
         (revoked["id"], {"revoked_at": datetime.now(timezone.utc)}),
         (expired["id"], {"expires_at": datetime.now(timezone.utc) - timedelta(minutes=1)}),
     ]:
-        row = await db.get(CohortInvite, invite_id)
+        row = await _invite_row(db, invite_id)
         for key, value in values.items():
             setattr(row, key, value)
     await db.commit()
@@ -350,15 +349,16 @@ async def test_accept_revoked_is_410(world, client_as, db):
     assert await _membership(db, world.cohort.id, world.invitee.id) is None
 
 
-async def test_accept_when_already_member_keeps_existing_role(world, client_as, db):
-    # The editor is already a member; an invite as viewer must not downgrade them.
-    created = await _create(client_as(world.owner), world, email="editor@test.cl", role="viewer")
+async def test_accept_when_already_member_keeps_existing_role(world, client_as, db, add_member):
+    # Invite a viewer-to-be, then make them an editor directly before they accept.
+    created = await _create(client_as(world.owner), world, email="ana@ejemplo.cl", role="viewer")
+    await add_member(world.cohort, world.invitee, "editor")
 
-    resp = await client_as(world.editor).post(f"/api/invites/by-token/{_token_from(created['invite_url'])}/accept")
+    resp = await client_as(world.invitee).post(f"/api/invites/by-token/{_token_from(created['invite_url'])}/accept")
 
     assert resp.status_code == 200
     assert resp.json() == {"cohort_id": world.cohort.id, "role": "editor"}
-    assert (await _membership(db, world.cohort.id, world.editor.id)).role == "editor"
+    assert (await _membership(db, world.cohort.id, world.invitee.id)).role == "editor"
     assert (await _invite_row(db, created["id"])).accepted_at is not None
 
 
