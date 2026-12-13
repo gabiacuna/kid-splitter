@@ -21,7 +21,11 @@ Things to do later that aren't planned features yet. Newest first.
     reuse detection are on (Authentication → Sessions).
   - **Channel access.** Realtime "Allow public access" is off. The `realtime.messages` policy
     lets a user join `cohort:<id>` only when their JWT email belongs to a member of that cohort;
-    tests prove a non-member and a removed member can't subscribe or send.
+    tests prove a non-member and a removed member can't subscribe or send. Known gap: Realtime
+    checks the policy when a client joins, so a member removed while connected keeps receiving
+    the channel's events until their token expires (up to 1 hour). Events carry only ids, so
+    they learn that something changed, not what. Consider having the client re-join (fresh
+    policy check) whenever a `members` event arrives.
   - **What travels over Realtime.** Broadcast payloads carry ids, versions and changed field
     names only, never student names, gender, tags or notes; presence carries only the member's
     teacher id, email and current tab/rule id. Clients load the rows through the API, which
