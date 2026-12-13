@@ -1518,6 +1518,9 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
   font-size: 13px;
   font-weight: 700;
   color: #fff;
+  line-height: 1;
+  text-align: center;
+  text-box: trim-both cap alphabetic;
 }
 .share-cohort-avatar--1 { background: var(--teal); }
 .share-cohort-avatar--2 { background: var(--lavender); }
@@ -1708,6 +1711,10 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
   border-radius: 50%; border: 2px solid var(--card);
   background: var(--presence); color: var(--card);
   font-size: 12px; font-weight: 700;
+  /* Centre the initials exactly: no inherited line-height, and trim the font's
+     ascender/descender space where supported so caps sit in the optical middle. */
+  line-height: 1; letter-spacing: 0; padding: 0; box-sizing: border-box;
+  text-align: center; text-box: trim-both cap alphabetic;
 }
 .presence-avatar.is-small { width: 22px; height: 22px; border-width: 1.5px; font-size: 9px; }
 .presence-count { font-size: 13px; color: var(--text2); white-space: nowrap; }

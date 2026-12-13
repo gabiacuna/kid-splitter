@@ -185,10 +185,12 @@ export default function CohortDetailPage() {
   // Presence and live changes for this cohort. The page works the same without them.
   const presenceTab: PresenceTab = view === 'board' ? 'board' : tab;
   const live = useCohortChannel(id ?? '', { enabled: !!cohort, tab: presenceTab });
+  // Only other people get avatars: your own place is already shown by the highlighted tab.
+  const others = (people: Person[]) => people.filter((p) => !p.isMe);
   const peopleOn: Record<Tab, Person[]> = {
-    students: live.peopleOn('students'),
-    constraints: uniquePeople([...live.peopleOn('constraints'), ...live.peopleOn('board')]),
-    solutions: live.peopleOn('solutions'),
+    students: others(live.peopleOn('students')),
+    constraints: others(uniquePeople([...live.peopleOn('constraints'), ...live.peopleOn('board')])),
+    solutions: others(live.peopleOn('solutions')),
   };
 
   // Only "it's gone / not yours" sends the teacher back; anything else gets a retry.
@@ -272,7 +274,7 @@ export default function CohortDetailPage() {
             </div>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            {live.status === 'live' && <PresenceStack people={live.people} />}
+            {live.status === 'live' && <PresenceStack people={others(live.people)} />}
             {live.status === 'unavailable' && <LiveUnavailableHint />}
             <button className="btn btn-primary" style={{ fontSize: 13 }} onClick={() => setShowShare(true)}>
               {t('Share')}

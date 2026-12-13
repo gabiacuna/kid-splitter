@@ -13,7 +13,7 @@ export function PersonAvatar({ person, size = 'md' }: { person: Pick<Person, 'em
   );
 }
 
-/** Header: everyone with the cohort open right now, and how many. */
+/** Header: the other people with the cohort open right now, and how many (you're not listed). */
 export function PresenceStack({ people }: { people: Person[] }) {
   const t = useT();
   if (people.length === 0) return null;
@@ -24,7 +24,7 @@ export function PresenceStack({ people }: { people: Person[] }) {
         {people.map((p) => <PersonAvatar key={p.teacherId} person={p} />)}
       </div>
       <span className="presence-count">
-        {n === 1 ? t('{n} person in this cohort now', { n }) : t('{n} people in this cohort now', { n })}
+        {n === 1 ? t('{n} other person in this cohort now', { n }) : t('{n} other people in this cohort now', { n })}
       </span>
     </div>
   );

@@ -1,7 +1,7 @@
 export default {
   // Presence (header, tab labels, rule chips)
-  '{n} person in this cohort now': '{n} persona en este curso ahora',
-  '{n} people in this cohort now': '{n} personas en este curso ahora',
+  '{n} other person in this cohort now': '{n} persona más en este curso ahora',
+  '{n} other people in this cohort now': '{n} personas más en este curso ahora',
   '{name} (you)': '{name} (tú)',
   'Live updates unavailable': 'Actualizaciones en vivo no disponibles',
   '{name} is editing': '{name} está editando',
