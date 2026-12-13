@@ -1,23 +1,26 @@
 """The teacher's own account: profile, data export, and deletion."""
 import os
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import httpx
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
-from sqlalchemy import func, select
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_db
 from ..dependencies import current_teacher
 from ..limiter import limiter
 from ..models.cohort import Cohort
+from ..models.membership import CohortMember
 from ..models.solution import ClassAssignment, Solution
 from ..models.student import Student
 from ..models.teacher import Teacher
-from ..schemas.account import AccountSummary, ChangePasswordRequest, DeleteAccountRequest, UpdateAccountRequest
+from ..permissions import Role, require_cohort_role
+from ..schemas.account import AccountSummary, ChangePasswordRequest, CohortPlanItem, DeleteAccountRequest, UpdateAccountRequest
 from ..schemas.auth import TeacherOut
 from ..services.export import (
-    XLSX_MEDIA_TYPE, CohortExport, build_account_workbook, content_disposition, safe_filename_stem,
+    XLSX_MEDIA_TYPE, CohortExport, SharedCohort, build_account_workbook, content_disposition, safe_filename_stem,
 )
 from ..services.supabase_auth import (
     admin_delete_outcome, login_outcome, metadata_update_outcome, password_update_outcome,
@@ -34,18 +37,62 @@ SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY", "")
 LATEST_RUN_WINDOW_S = 60
 
 
+@dataclass(frozen=True)
+class _CohortPlan:
+    cohort: Cohort
+    heir_id: str | None     # who inherits the cohort; None means it is deleted
+    heir_email: str | None
+
+
+async def _cohort_plan(db: AsyncSession, teacher: Teacher) -> list[_CohortPlan]:
+    """Who inherits each cohort the teacher owns. The only place this is decided: the summary
+    and the deletion both use it, so they can't disagree. The oldest editor inherits (earliest
+    membership, then teacher_id); viewers never do. No editor means the cohort is deleted."""
+    owned = (await db.execute(
+        select(Cohort).where(Cohort.teacher_id == teacher.id).order_by(Cohort.created_at, Cohort.id)
+    )).scalars().all()
+    if not owned:
+        return []
+    editors = (await db.execute(
+        select(CohortMember.cohort_id, CohortMember.teacher_id, Teacher.email)
+        .join(Teacher, Teacher.id == CohortMember.teacher_id)
+        .where(CohortMember.cohort_id.in_([c.id for c in owned]), CohortMember.role == Role.editor.name)
+        .order_by(CohortMember.created_at, CohortMember.teacher_id)
+    )).all()
+    heirs: dict[str, tuple[str, str]] = {}
+    for cohort_id, teacher_id, email in editors:
+        heirs.setdefault(cohort_id, (teacher_id, email))
+    return [_CohortPlan(c, *heirs.get(c.id, (None, None))) for c in owned]
+
+
 @router.get("/summary", response_model=AccountSummary)
 async def summary(teacher: Teacher = Depends(current_teacher), db: AsyncSession = Depends(get_db)):
-    """What deleting the account would remove — shown in the confirmation dialog."""
-    mine = select(Cohort.id).where(Cohort.teacher_id == teacher.id)
+    """What deleting the account would do — shown in the confirmation dialog."""
+    plan = await _cohort_plan(db, teacher)
+    doomed = [p.cohort.id for p in plan if p.heir_id is None]
     count = lambda col, where: select(func.count(col)).where(where).scalar_subquery()  # noqa: E731
     row = (await db.execute(select(
-        count(Cohort.id, Cohort.teacher_id == teacher.id),
-        count(Student.id, Student.cohort_id.in_(mine)),
-        count(Solution.id, Solution.cohort_id.in_(mine)),
-        count(Solution.id, Solution.cohort_id.in_(mine) & Solution.share_enabled.is_(True)),
+        count(Student.id, Student.cohort_id.in_(doomed)),
+        count(Solution.id, Solution.cohort_id.in_(doomed)),
+        count(Solution.id, Solution.cohort_id.in_(doomed) & Solution.share_enabled.is_(True)),
+        count(CohortMember.cohort_id, (CohortMember.teacher_id == teacher.id) & (CohortMember.role != "owner")),
     ))).one()
-    return AccountSummary(cohorts=row[0], students=row[1], solutions=row[2], share_links=row[3])
+    return AccountSummary(
+        cohorts=len(doomed),
+        students=row[0],
+        solutions=row[1],
+        share_links=row[2],
+        cohort_plan=[
+            CohortPlanItem(
+                cohort_id=p.cohort.id,
+                name=p.cohort.name,
+                outcome="transfer" if p.heir_id else "delete",
+                transfer_to_email=p.heir_email,
+            )
+            for p in plan
+        ],
+        shared_memberships=row[3],
+    )
 
 
 @router.put("", response_model=TeacherOut)
@@ -110,10 +157,24 @@ async def change_password(
 
 
 @router.get("/export.xlsx")
-async def export_account(teacher: Teacher = Depends(current_teacher), db: AsyncSession = Depends(get_db)):
-    cohorts = (await db.execute(
-        select(Cohort).where(Cohort.teacher_id == teacher.id).order_by(Cohort.created_at)
-    )).scalars().all()
+async def export_account(
+    cohort_ids: list[str] = Query(default=[], alias="cohort_id"),
+    teacher: Teacher = Depends(current_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cohorts to export: the ones given as cohort_id (each needs editor or higher, so one
+    viewer id fails the whole request), or the owned cohorts when none are given. A sheet
+    listing cohorts shared with the teacher is always added; it has no student data."""
+    if cohort_ids:
+        cohorts = [
+            (await require_cohort_role(db, cid, teacher, Role.editor))[0]
+            for cid in dict.fromkeys(cohort_ids)
+        ]
+        cohorts.sort(key=lambda c: (c.created_at, c.id))
+    else:
+        cohorts = list((await db.execute(
+            select(Cohort).where(Cohort.teacher_id == teacher.id).order_by(Cohort.created_at)
+        )).scalars().all())
     ids = [c.id for c in cohorts]
     students = (await db.execute(
         select(Student).where(Student.cohort_id.in_(ids)).order_by(Student.last_name, Student.first_name)
@@ -148,8 +209,20 @@ async def export_account(teacher: Teacher = Depends(current_teacher), db: AsyncS
         )
         for c in cohorts
     ]
+    shared_rows = (await db.execute(
+        select(Cohort.name, Cohort.year, Teacher.email, CohortMember.role, CohortMember.created_at)
+        .join(CohortMember, CohortMember.cohort_id == Cohort.id)
+        .join(Teacher, Teacher.id == Cohort.teacher_id)
+        .where(CohortMember.teacher_id == teacher.id, CohortMember.role != Role.owner.name)
+        .order_by(CohortMember.created_at, Cohort.id)
+    )).all()
+    shared = [
+        SharedCohort(name=name, year=year, owner_email=email, role=role,
+                     joined=joined.strftime("%Y-%m-%d") if joined else "")
+        for name, year, email, role, joined in shared_rows
+    ]
     now = datetime.now(timezone.utc)
-    content = build_account_workbook(teacher.school_name, now.strftime("%Y-%m-%d %H:%M UTC"), data)
+    content = build_account_workbook(teacher.school_name, now.strftime("%Y-%m-%d %H:%M UTC"), data, shared)
     stem = safe_filename_stem(f"kid splitter - {teacher.school_name} - {now:%Y-%m-%d}")
     return Response(content=content, media_type=XLSX_MEDIA_TYPE,
                     headers={"Content-Disposition": content_disposition(f"{stem}.xlsx")})
@@ -190,7 +263,21 @@ async def delete_account(
         )
     admin_delete_outcome(resp.status_code, {})
 
-    await db.delete(teacher)  # ON DELETE CASCADE removes cohorts and everything under them
+    # Hand each owned cohort with an editor to its oldest editor. Old owner's row goes first
+    # so the one-owner index never sees two owners.
+    moves = [(p.cohort.id, p.heir_id) for p in await _cohort_plan(db, teacher) if p.heir_id]
+    old_owner_id = teacher.id
+    for cohort_id, heir_id in moves:
+        await db.execute(delete(CohortMember).where(
+            CohortMember.cohort_id == cohort_id, CohortMember.teacher_id == old_owner_id,
+        ))
+        await db.execute(update(CohortMember).where(
+            CohortMember.cohort_id == cohort_id, CohortMember.teacher_id == heir_id,
+        ).values(role=Role.owner.name))
+        await db.execute(update(Cohort).where(Cohort.id == cohort_id).values(teacher_id=heir_id))
+    await db.flush()
+
+    await db.delete(teacher)  # ON DELETE CASCADE removes the cohorts without an editor and every membership
     await db.commit()
     response.set_cookie("access_token", "", max_age=0, **_COOKIE_OPTS)
     response.set_cookie("refresh_token", "", max_age=0, **_COOKIE_OPTS)

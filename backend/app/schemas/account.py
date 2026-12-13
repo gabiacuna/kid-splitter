@@ -1,11 +1,23 @@
+from typing import Literal
+
 from pydantic import BaseModel, field_validator
 
 
+class CohortPlanItem(BaseModel):
+    cohort_id:        str
+    name:             str
+    outcome:          Literal["transfer", "delete"]
+    transfer_to_email: str | None = None
+
+
 class AccountSummary(BaseModel):
-    cohorts:     int
-    students:    int
-    solutions:   int
-    share_links: int
+    """cohorts/students/solutions/share_links count only what deleting the account removes."""
+    cohorts:            int
+    students:           int
+    solutions:          int
+    share_links:        int
+    cohort_plan:        list[CohortPlanItem]
+    shared_memberships: int
 
 
 class UpdateAccountRequest(BaseModel):

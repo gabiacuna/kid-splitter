@@ -67,13 +67,30 @@ class CohortExport:
     solutions: list[tuple[str, dict[str, int]]]                 # (variant label, student_id -> class)
 
 
+@dataclass
+class SharedCohort:
+    """A cohort someone else owns and the teacher is a member of. Metadata only, no students."""
+    name:        str
+    year:        Optional[int]
+    owner_email: str
+    role:        str
+    joined:      str
+
+
 GENDER_TEXT = {"boy": "Boy", "girl": "Girl"}
+SHARED_SHEET = "Shared with me"
 
 
-def build_account_workbook(school: str, exported_at: str, cohorts: list[CohortExport]) -> bytes:
+def build_account_workbook(
+    school: str,
+    exported_at: str,
+    cohorts: list[CohortExport],
+    shared: list[SharedCohort] | None = None,
+) -> bytes:
     """Everything a teacher has, for keeping before deleting the account: a summary sheet
     plus one sheet per cohort (students, gender, tags, and the class each latest solution
-    option puts them in)."""
+    option puts them in). `shared` (when given) adds a last sheet listing cohorts owned by
+    others; it holds no student data."""
     wb = Workbook()
     summary = wb.active
     summary.title = "Summary"
@@ -86,7 +103,7 @@ def build_account_workbook(school: str, exported_at: str, cohorts: list[CohortEx
     _as_text(summary, min_row=5)
     summary.column_dimensions["A"].width = 32
 
-    taken = {"summary"}
+    taken = {"summary"} | ({SHARED_SHEET.lower()} if shared is not None else set())
     for c in cohorts:
         ws = wb.create_sheet(_sheet_title(c.name, taken))
         option_cols = [f"Class — {VARIANT_NAMES.get(label, label)}" for label, _ in c.solutions]
@@ -97,6 +114,16 @@ def build_account_workbook(school: str, exported_at: str, cohorts: list[CohortEx
         _as_text(ws)
         ws.freeze_panes = "A2"
         for col, width in zip("ABCDEFG", (18, 24, 8, 20, 22, 22, 22)):
+            ws.column_dimensions[col].width = width
+
+    if shared is not None:
+        ws = wb.create_sheet(SHARED_SHEET)
+        _header(ws, ["Cohort", "Year", "Owner email", "My role", "Joined"])
+        for s in shared:
+            ws.append([s.name, s.year or "", s.owner_email, s.role, s.joined])
+        _as_text(ws)
+        ws.freeze_panes = "A2"
+        for col, width in zip("ABCDE", (28, 8, 32, 12, 14)):
             ws.column_dimensions[col].width = width
 
     buf = BytesIO()
