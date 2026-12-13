@@ -51,9 +51,10 @@ async def _solution(db, cohort, shared=False):
     await db.commit()
 
 
-async def _rows(db, model_query):
-    db.expire_all()
-    return (await db.execute(model_query)).scalars().all()
+async def _rows(db, query):
+    """Column selects always go to the database, so the result is never stale."""
+    result = (await db.execute(query)).all()
+    return [r[0] if len(r) == 1 else tuple(r) for r in result]
 
 
 async def test_summary_counts_only_cohorts_that_will_be_deleted(
@@ -131,13 +132,13 @@ async def test_delete_transfers_shared_cohorts_and_deletes_the_rest(
     assert r.status_code == 204
     assert len(supabase.deleted) == 1
 
-    kept = await _rows(db, select(Cohort).where(Cohort.id == keep.id))
-    assert len(kept) == 1 and kept[0].teacher_id == editor.id
-    members = {m.teacher_id: m.role for m in await _rows(db, select(CohortMember).where(CohortMember.cohort_id == keep.id))}
+    kept = await _rows(db, select(Cohort.teacher_id).where(Cohort.id == keep.id))
+    assert kept == [editor.id]
+    members = dict(await _rows(db, select(CohortMember.teacher_id, CohortMember.role).where(CohortMember.cohort_id == keep.id)))
     assert members == {editor.id: "owner", viewer.id: "viewer"}
 
-    assert await _rows(db, select(Cohort).where(Cohort.id == gone.id)) == []
-    assert await _rows(db, select(Teacher).where(Teacher.id == owner.id)) == []
+    assert await _rows(db, select(Cohort.id).where(Cohort.id == gone.id)) == []
+    assert await _rows(db, select(Teacher.id).where(Teacher.id == owner.id)) == []
 
 
 async def test_export_requires_editor_for_each_requested_cohort(
