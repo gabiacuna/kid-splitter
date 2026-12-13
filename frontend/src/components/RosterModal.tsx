@@ -151,7 +151,7 @@ function ExportButton({ solutionId }: { solutionId: string }) {
   );
 }
 
-export default function RosterModal({ solution, onClose }: { solution: Solution; onClose: () => void }) {
+export default function RosterModal({ solution, onClose, canExport }: { solution: Solution; onClose: () => void; canExport: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const t = useT();
   const titleId = `roster-title-${solution.id}`;
@@ -199,7 +199,7 @@ export default function RosterModal({ solution, onClose }: { solution: Solution;
             <section className="roster-col">
               <div className="roster-col-head">
                 <h3 className="caps-label">{t('Class roster')}</h3>
-                <ExportButton solutionId={solution.id} />
+                {canExport && <ExportButton solutionId={solution.id} />}
               </div>
               <div className="roster-table" role="table" aria-label={t('Class roster')}>
                 <div className="roster-table-head" role="row">

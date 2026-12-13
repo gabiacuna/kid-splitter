@@ -4,12 +4,28 @@ export interface Teacher {
   school_name: string;
 }
 
-/** What deleting the account would remove (GET /account/summary). */
+/** Ordered viewer < editor < owner. */
+export type Role = 'owner' | 'editor' | 'viewer';
+/** Roles an invite (or a member change) can grant. */
+export type GrantableRole = 'editor' | 'viewer';
+
+/** What deleting the account would do to one owned cohort (GET /account/summary). */
+export interface CohortPlanItem {
+  cohort_id: string;
+  name: string;
+  outcome: 'transfer' | 'delete';
+  transfer_to_email: string | null;
+}
+
+/** What deleting the account would remove (GET /account/summary). Counts cover only cohorts that get deleted. */
 export interface AccountSummary {
   cohorts: number;
   students: number;
   solutions: number;
   share_links: number;
+  cohort_plan: CohortPlanItem[];
+  /** Cohorts where I'm an editor or viewer: I'm simply removed from them. */
+  shared_memberships: number;
 }
 
 export interface Cohort {
@@ -22,6 +38,52 @@ export interface Cohort {
   last_solve_at: string | null;
   created_at: string;
   updated_at: string;
+  my_role: Role;
+  owner: { email: string; school_name: string };
+}
+
+export interface CohortMember {
+  teacher_id: string;
+  email: string;
+  school_name: string;
+  role: Role;
+  joined_at: string;
+}
+
+export interface PendingInvite {
+  id: string;
+  email: string;
+  role: GrantableRole;
+  created_at: string;
+  expires_at: string;
+}
+
+/** Returned by create and renew: the only time the invite_url (with its token) is visible. */
+export interface CreatedInvite extends PendingInvite {
+  invite_url: string;
+}
+
+/** GET /invites/by-token/{token}. */
+export interface InvitePreview {
+  cohort_id: string;
+  cohort_name: string;
+  cohort_year: number | null;
+  /** Null if the inviter has since deleted their account. */
+  inviter_email: string | null;
+  inviter_school: string | null;
+  role: GrantableRole;
+  /** Masked address the invite is for, e.g. `a***@x.cl`. */
+  email_hint: string;
+  /** Whether the signed-in account is the invited address. */
+  email_matches: boolean;
+  status: 'pending' | 'expired' | 'accepted' | 'revoked';
+}
+
+/** An active public link on one of the cohort's class lists (owner only). */
+export interface ShareLink {
+  solution_id: string;
+  label: string;
+  share_url: string;
 }
 
 /** null = unknown: excluded from gender balancing, placed freely. */

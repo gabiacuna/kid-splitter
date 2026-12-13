@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
@@ -7,6 +7,7 @@ import ResendConfirmation from '../components/ResendConfirmation';
 import AuthShell from '../components/AuthShell';
 import { httpStatus, isNetworkError } from '../lib/errors';
 import { EyeIcon, EyeOffIcon } from '../components/Icons';
+import { nextQuery, safeNext } from '../lib/next';
 
 export default function LoginPage() {
   const t = useT();
@@ -14,6 +15,8 @@ export default function LoginPage() {
   const { teacher, setTeacher } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const next = safeNext(searchParams.get('next'));
   const sessionExpired = !!(location.state as { sessionExpired?: boolean } | null)?.sessionExpired;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -22,7 +25,7 @@ export default function LoginPage() {
   const [unconfirmed, setUnconfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  if (teacher) return <Navigate to="/cohorts" replace />;
+  if (teacher) return <Navigate to={next} replace />;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -32,7 +35,7 @@ export default function LoginPage() {
     try {
       const res = await api.post('/auth/login', { email, password });
       setTeacher(res.data.teacher); // response is { teacher }
-      navigate('/cohorts');
+      navigate(next);
     } catch (err: unknown) {
       const status = httpStatus(err);
       if (isNetworkError(err)) {
@@ -107,7 +110,7 @@ export default function LoginPage() {
         </button>
       </form>
       <p className="auth-link">
-        {t('Don\'t have an account?')} <Link to="/register">{t('Sign up')}</Link>
+        {t('Don\'t have an account?')} <Link to={`/register${nextQuery(searchParams.get('next'))}`}>{t('Sign up')}</Link>
       </p>
     </AuthShell>
   );

@@ -80,8 +80,8 @@ function GenderBars({ split }: { split: GenderSplit[] }) {
   );
 }
 
-function SolutionCard({ solution, rank, showGender, onDelete }: {
-  solution: Solution; rank: number; showGender: boolean; onDelete: () => void;
+function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }: {
+  solution: Solution; rank: number; showGender: boolean; onDelete: () => void; canEdit: boolean; isOwner: boolean;
 }) {
   const t = useT();
   const best = rank === 0;
@@ -95,6 +95,7 @@ function SolutionCard({ solution, rank, showGender, onDelete }: {
         <h3 className="solution-name">{variantName(solution.label)}</h3>
         {VARIANTS[solution.label] && <p className="solution-subtitle">{variantSubtitle(solution.label)}</p>}
       </div>
+      {!isOwner && solution.share_enabled && <span className="badge badge-teal" style={{ alignSelf: 'flex-start' }}>{t('Shared publicly')}</span>}
       <div className="solution-score-row">
         <span className="solution-score" style={{ color: accent.fg }}>{Math.round(solution.score)}</span>
         <span className="solution-score-unit">{t('/ 100 score')}</span>
@@ -124,7 +125,7 @@ function SolutionCard({ solution, rank, showGender, onDelete }: {
         <button type="button" className={`btn ${best ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setShowRoster(true)}>
           {t('View class lists')}
         </button>
-        {confirmDelete ? (
+        {canEdit && (confirmDelete ? (
           <span className="solution-delete-confirm">
             {t('Delete this option?')}{' '}
             <button type="button" className="link-button danger" onClick={onDelete}>{t('Delete')}</button>{' '}
@@ -132,14 +133,14 @@ function SolutionCard({ solution, rank, showGender, onDelete }: {
           </span>
         ) : (
           <button type="button" className="link-button muted" onClick={() => setConfirmDelete(true)}>{t('Delete')}</button>
-        )}
+        ))}
       </div>
-      {showRoster && <RosterModal solution={solution} onClose={() => setShowRoster(false)} />}
+      {showRoster && <RosterModal solution={solution} onClose={() => setShowRoster(false)} canExport={canEdit} />}
     </article>
   );
 }
 
-function SolutionRun({ solutions, onDelete }: { solutions: Solution[]; onDelete: (id: string) => void }) {
+function SolutionRun({ solutions, onDelete, canEdit, isOwner }: { solutions: Solution[]; onDelete: (id: string) => void; canEdit: boolean; isOwner: boolean }) {
   const t = useT();
   const ranked = rankSolutions(solutions);
   const first = ranked[0];
@@ -154,7 +155,7 @@ function SolutionRun({ solutions, onDelete }: { solutions: Solution[]; onDelete:
     <>
       <div className="solution-cards">
         {ranked.map((s, i) => (
-          <SolutionCard key={s.id} solution={s} rank={i} showGender={showGender} onDelete={() => onDelete(s.id)} />
+          <SolutionCard key={s.id} solution={s} rank={i} showGender={showGender} onDelete={() => onDelete(s.id)} canEdit={canEdit} isOwner={isOwner} />
         ))}
       </div>
       {showGender && (
@@ -339,7 +340,13 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
   );
 }
 
-export default function SolutionsTab({ cohortId, numStudents, numClasses }: { cohortId: string; numStudents: number; numClasses: number }) {
+export default function SolutionsTab({ cohortId, numStudents, numClasses, canEdit, isOwner }: {
+  cohortId: string; numStudents: number; numClasses: number;
+  /** Viewers can't generate, delete or export class lists. */
+  canEdit: boolean;
+  /** Non-owners don't see the public-link state beyond a badge. */
+  isOwner: boolean;
+}) {
   const t = useT();
   const qc = useQueryClient();
   const { showToast } = useToast();
@@ -385,7 +392,7 @@ export default function SolutionsTab({ cohortId, numStudents, numClasses }: { co
 
   return (
     <div>
-      <SolvePanel
+      {canEdit && <SolvePanel
         cohortId={cohortId}
         defaultClasses={numClasses}
         hasContradictions={hasContradictions}
@@ -394,7 +401,7 @@ export default function SolutionsTab({ cohortId, numStudents, numClasses }: { co
         retryingRules={refetchingValidation}
         totalStudents={numStudents}
         onSolved={() => { qc.invalidateQueries({ queryKey: ['solutions', cohortId] }); qc.invalidateQueries({ queryKey: ['cohorts'] }); }}
-      />
+      />}
 
       {!latest && (
         <div className="empty-state">
@@ -415,7 +422,7 @@ export default function SolutionsTab({ cohortId, numStudents, numClasses }: { co
               : t('Here are {n} ways to split your students. Pick the one that feels right for your class.', { n: latest.length })}
             <span className="solutions-when"> {t('Generated {when}.', { when: when(latest) })}</span>
           </p>
-          <SolutionRun solutions={latest} onDelete={remove} />
+          <SolutionRun solutions={latest} onDelete={remove} canEdit={canEdit} isOwner={isOwner} />
           <p className="solutions-caption">{t('On a small screen? Cards stack so you can compare one at a time.')}</p>
         </>
       )}
@@ -426,7 +433,7 @@ export default function SolutionsTab({ cohortId, numStudents, numClasses }: { co
           {earlier.map((run) => (
             <div key={run[0].id} className="earlier-run">
               <h4>{t('Generated {when}', { when: when(run) })}</h4>
-              <SolutionRun solutions={run} onDelete={remove} />
+              <SolutionRun solutions={run} onDelete={remove} canEdit={canEdit} isOwner={isOwner} />
             </div>
           ))}
         </details>

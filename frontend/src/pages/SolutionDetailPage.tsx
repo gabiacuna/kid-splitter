@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import api from '../lib/api';
-import type { BinaryConstraint, ClassAssignment, Solution, Student, UnaryConstraint } from '../lib/types';
+import type { BinaryConstraint, ClassAssignment, Cohort, Solution, Student, UnaryConstraint } from '../lib/types';
+import { cohortKey } from '../lib/queryKeys';
 import Nav from '../components/Nav';
 import ShareModal from '../components/ShareModal';
 import { useToast } from '../components/Toast';
@@ -142,6 +143,14 @@ export default function SolutionDetailPage() {
 
   const cohortId = solution?.cohort_id;
 
+  // Needed for my role: only the owner can share a class list.
+  const cohortQ = useQuery<Cohort>({
+    queryKey: cohortKey(cohortId),
+    queryFn: () => api.get(`/cohorts/${cohortId}`).then((r) => r.data),
+    enabled: !!cohortId,
+  });
+  const isOwner = cohortQ.data?.my_role === 'owner';
+
   const studentsQ = useQuery<Student[]>({
     queryKey: ['students', cohortId],
     queryFn: () => api.get(`/cohorts/${cohortId}/students`).then((r) => r.data),
@@ -229,15 +238,19 @@ export default function SolutionDetailPage() {
                 <span className="badge badge-teal">{t('{n} soft unmet', { n: solution.soft_violations })}</span>
               </div>
             </div>
-            <span className="share-btn-wrap">
-              <button
-                className={`btn ${effectiveShareEnabled ? 'btn-secondary' : 'btn-outline'}`}
-                onClick={() => setShowShare(true)}
-              >
-                {effectiveShareEnabled ? t('Shared ✓') : t('Share')}
-              </button>
-              <HelpTip text={t('Anyone with the link can see it without signing in.')} />
-            </span>
+            {isOwner ? (
+              <span className="share-btn-wrap">
+                <button
+                  className={`btn ${effectiveShareEnabled ? 'btn-secondary' : 'btn-outline'}`}
+                  onClick={() => setShowShare(true)}
+                >
+                  {effectiveShareEnabled ? t('Shared ✓') : t('Share')}
+                </button>
+                <HelpTip text={t('Anyone with the link can see it without signing in.')} />
+              </span>
+            ) : (
+              effectiveShareEnabled && <span className="badge badge-teal">{t('Shared publicly')}</span>
+            )}
           </div>
         </div>
 

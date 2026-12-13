@@ -7,6 +7,8 @@ import Nav from '../components/Nav';
 import StudentListTab from './StudentListTab';
 import ConstraintEditorTab from './ConstraintEditorTab';
 import SolutionsTab from './SolutionsTab';
+import MembersModal from '../components/MembersModal';
+import { roleName } from '../lib/roles';
 import { useToast } from '../components/Toast';
 import { useT } from '../i18n';
 import Modal from '../components/Modal';
@@ -15,11 +17,14 @@ import { httpStatus, loadErrorMessage } from '../lib/errors';
 
 type Tab = 'students' | 'constraints' | 'solutions';
 
-function InlineEdit({ value, onSave, type = 'text', placeholder, label }: { value: string; onSave: (v: string) => Promise<void>; type?: string; placeholder?: string; label?: string }) {
+function InlineEdit({ value, onSave, type = 'text', placeholder, label, readOnly = false }: { value: string; onSave: (v: string) => Promise<void>; type?: string; placeholder?: string; label?: string; readOnly?: boolean }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
   const [val, setVal] = useState(value);
   const [saving, setSaving] = useState(false);
+  if (readOnly) {
+    return <span>{value || <span style={{ color: 'var(--text3)' }}>{placeholder ?? ''}</span>}</span>;
+  }
 
   async function commit() {
     if (!val.trim() && type === 'text') { setVal(value); setEditing(false); return; }
@@ -136,6 +141,7 @@ export default function CohortDetailPage() {
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [showDelete, setShowDelete] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
 
   const rawTab = searchParams.get('tab');
   const tab: Tab = rawTab === 'constraints' || rawTab === 'solutions' ? rawTab : 'students';
@@ -220,6 +226,9 @@ export default function CohortDetailPage() {
 
   const n = students.length;
   const numClasses = cohort.num_classes;
+  // Only the owner renames, edits settings, deletes, or shares. Editors change students and rules; viewers only read.
+  const isOwner = cohort.my_role === 'owner';
+  const canEdit = cohort.my_role !== 'viewer';
 
   return (
     <>
@@ -228,18 +237,28 @@ export default function CohortDetailPage() {
         <div className="page-header">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <InlineEdit value={cohort.name} onSave={saveName} label={t('Cohort name')} />
+              <InlineEdit value={cohort.name} onSave={saveName} label={t('Cohort name')} readOnly={!isOwner} />
             </h1>
             <div style={{ fontSize: 13, color: 'var(--text3)', display: 'flex', gap: 16 }}>
-              <span>{t('Year:')} <InlineEdit value={cohort.year?.toString() ?? ''} onSave={saveYear} type="number" placeholder={t('add year')} label={t('Year')} /></span>
+              <span>{t('Year:')} <InlineEdit value={cohort.year?.toString() ?? ''} onSave={saveYear} type="number" placeholder={t('add year')} label={t('Year')} readOnly={!isOwner} /></span>
               <span>
                 {n === 1 ? t('{n} student', { n }) : t('{n} students', { n })} · {numClasses === 1 ? t('{n} class', { n: numClasses }) : t('{n} classes', { n: numClasses })}
               </span>
+              {!isOwner && (
+                <span>{t('Shared by {email} · {role}', { email: cohort.owner.email, role: roleName(cohort.my_role, t) })}</span>
+              )}
             </div>
           </div>
-          <button className="btn btn-danger" style={{ fontSize: 13 }} onClick={() => setShowDelete(true)}>
-            {t('Delete cohort')}
-          </button>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <button className="btn btn-secondary" style={{ fontSize: 13 }} onClick={() => setShowMembers(true)}>
+              {t('Members')}
+            </button>
+            {isOwner && (
+              <button className="btn btn-danger" style={{ fontSize: 13 }} onClick={() => setShowDelete(true)}>
+                {t('Delete cohort')}
+              </button>
+            )}
+          </div>
         </div>
 
         <CohortSteps
@@ -250,13 +269,16 @@ export default function CohortDetailPage() {
           lists={solutions?.length ?? 0}
         />
 
-        {tab === 'students' && <StudentListTab cohortId={id!} balanceGender={cohort.balance_gender} />}
-        {tab === 'constraints' && <ConstraintEditorTab cohortId={id!} onGoToSolutions={() => setTab('solutions')} />}
-        {tab === 'solutions' && <SolutionsTab cohortId={id!} numStudents={students.length} numClasses={cohort.num_classes} />}
+        {tab === 'students' && <StudentListTab cohortId={id!} balanceGender={cohort.balance_gender} readOnly={!canEdit} />}
+        {tab === 'constraints' && <ConstraintEditorTab cohortId={id!} onGoToSolutions={() => setTab('solutions')} readOnly={!canEdit} />}
+        {tab === 'solutions' && <SolutionsTab cohortId={id!} numStudents={students.length} numClasses={cohort.num_classes} canEdit={canEdit} isOwner={isOwner} />}
       </div>
 
-      {showDelete && cohort && (
+      {isOwner && showDelete && cohort && (
         <DeleteModal cohort={cohort} onClose={() => setShowDelete(false)} />
+      )}
+      {showMembers && cohort && (
+        <MembersModal cohort={cohort} onClose={() => setShowMembers(false)} />
       )}
     </>
   );

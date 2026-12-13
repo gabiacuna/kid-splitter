@@ -11,14 +11,16 @@ import { normName } from '../lib/importPreview';
 const TAG_REGEX = /^[a-z0-9-]+$/;
 const MAX_TAGS = 10;
 
-function TagPill({ tag, studentName, onRemove }: { tag: string; studentName: string; onRemove: () => void }) {
+function TagPill({ tag, studentName, onRemove }: { tag: string; studentName: string; onRemove?: () => void }) {
   const t = useT();
   return (
     <span className="tag-pill">
       {tag}
-      <button type="button" onClick={onRemove} title={t('Remove tag')} aria-label={t('Remove tag {tag} from {name}', { tag, name: studentName })}>
-        <span aria-hidden>×</span>
-      </button>
+      {onRemove && (
+        <button type="button" onClick={onRemove} title={t('Remove tag')} aria-label={t('Remove tag {tag} from {name}', { tag, name: studentName })}>
+          <span aria-hidden>×</span>
+        </button>
+      )}
     </span>
   );
 }
@@ -94,9 +96,11 @@ function GenderCell({ student, onCycle }: { student: Student; onCycle: () => voi
 interface StudentTableProps {
   cohortId: string;
   students: Student[];
+  /** Viewers: no tag, gender or delete controls. */
+  readOnly?: boolean;
 }
 
-export default function StudentTable({ cohortId, students }: StudentTableProps) {
+export default function StudentTable({ cohortId, students, readOnly = false }: StudentTableProps) {
   const t = useT();
   const searchId = useId();
   const qc = useQueryClient();
@@ -202,6 +206,8 @@ export default function StudentTable({ cohortId, students }: StudentTableProps) 
         />
         {q && <span className="form-hint" role="status">{t('{n} of {total} shown', { n: visible.length, total: students.length })}</span>}
       </div>
+      {/* Disabled fieldset: every control inside (gender, tags) is inert for viewers. */}
+      <fieldset disabled={readOnly} className="fieldset-reset">
       <div className="table-wrap">
         <table>
           <thead>
@@ -210,7 +216,7 @@ export default function StudentTable({ cohortId, students }: StudentTableProps) 
               <th scope="col">{t('Last name')}</th>
               <th scope="col">{t('Gender')}</th>
               <th scope="col">{t('Tags')}<HelpTip text={t('Free labels (e.g. “support”) for group rules.')} /></th>
-              <th scope="col">{t('Actions')}</th>
+              {!readOnly && <th scope="col">{t('Actions')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -230,9 +236,9 @@ export default function StudentTable({ cohortId, students }: StudentTableProps) 
                   <td>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }} aria-busy={saving}>
                       {s.tags.map((tag) => (
-                        <TagPill key={tag} tag={tag} studentName={name} onRemove={() => editTags(s.id, (tags) => tags.filter((x) => x !== tag))} />
+                        <TagPill key={tag} tag={tag} studentName={name} onRemove={readOnly ? undefined : () => editTags(s.id, (tags) => tags.filter((x) => x !== tag))} />
                       ))}
-                      {s.tags.length < MAX_TAGS && (
+                      {!readOnly && s.tags.length < MAX_TAGS && (
                         <TagInput
                           studentName={name}
                           onAdd={(tag) => editTags(s.id, (tags) => (tags.includes(tag) || tags.length >= MAX_TAGS ? null : [...tags, tag]))}
@@ -241,7 +247,7 @@ export default function StudentTable({ cohortId, students }: StudentTableProps) 
                       {saving && <span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} aria-hidden />}
                     </div>
                   </td>
-                  <td>
+                  {!readOnly && <td>
                     {deleting ? (
                       <div className="student-delete-confirm" role="group" aria-label={t('Remove {name}?', { name })}>
                         <span style={{ fontSize: 12.5, color: 'var(--text2)' }}>
@@ -275,13 +281,14 @@ export default function StudentTable({ cohortId, students }: StudentTableProps) 
                         {t('Delete')}
                       </button>
                     )}
-                  </td>
+                  </td>}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
+      </fieldset>
     </>
   );
 }

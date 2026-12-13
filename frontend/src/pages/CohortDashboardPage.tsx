@@ -9,6 +9,7 @@ import { timeAgo } from '../lib/timeAgo';
 import { cohortTint } from '../lib/cohortTint';
 import { PersonIcon, PlusIcon } from '../components/Icons';
 import { useT, getLocale, translate } from '../i18n';
+import { roleName } from '../lib/roles';
 import Modal from '../components/Modal';
 import ErrorState from '../components/ErrorState';
 import HelpTip from '../components/HelpTip';
@@ -338,6 +339,51 @@ export default function CohortDashboardPage() {
     queryFn: () => api.get('/cohorts').then((r) => r.data.cohorts),
   });
 
+  const owned = (cohorts ?? []).filter((c) => c.my_role === 'owner');
+  const shared = (cohorts ?? []).filter((c) => c.my_role !== 'owner');
+
+  const renderCard = (c: Cohort) => {
+              // Status is inferred from solve history: never solved = Draft.
+              const solved = !!c.last_solve_at;
+              const tint = cohortTint(c.id);
+              const studentCount = c.student_count ?? 0;
+              return (
+                <article key={c.id} className={`cohort-card${solved ? '' : ' empty'}`}>
+                  <div className="cohort-card-top">
+                    <div className="cohort-icon" style={{ background: tint.bg, color: tint.fg }}><PersonIcon size={22} /></div>
+                    <span className="status-wrap">
+                      <span className={`status-pill ${solved ? 'active' : 'draft'}`}>{solved ? t('Active') : t('Draft')}</span>
+                      <HelpTip text={t('Active: it already has class lists. Draft: no class lists yet.')} />
+                    </span>
+                    {c.my_role === 'owner' && <CardMenu onEdit={() => setEditing(c)} onDelete={() => setDeleting(c)} />}
+                  </div>
+                  <div>
+                    <h2 className="cohort-name">{c.name}</h2>
+                    <div className="cohort-sub">
+                      {studentCount === 1 ? t('{n} student', { n: studentCount }) : t('{n} students', { n: studentCount })} · {c.num_classes === 1 ? t('{n} class', { n: c.num_classes }) : t('{n} classes', { n: c.num_classes })}
+                      {c.year ? ` · ${c.year}` : ''}
+                    </div>
+                    {c.my_role !== 'owner' && (
+                      <div className="cohort-sub">{t('{email} shared this with you · {role}', { email: c.owner.email, role: roleName(c.my_role, t) })}</div>
+                    )}
+                  </div>
+                  {solved ? (
+                    <div className="cohort-solved">
+                      {t('Last solved')} <strong title={new Date(c.last_solve_at!).toLocaleString(getLocale())}>{timeAgo(c.last_solve_at!)}</strong>
+                    </div>
+                  ) : (
+                    <div className="cohort-empty-note">
+                      <strong>{t('No solves yet')}</strong>
+                      <span>{t('Add constraints and run your first solve.')}</span>
+                    </div>
+                  )}
+                  <Link to={`/cohorts/${c.id}`} className={`btn ${solved ? 'btn-primary' : 'btn-secondary'} cohort-open`}>
+                    {t('Open')} →
+                  </Link>
+                </article>
+              );
+  };
+
   return (
     <>
       <Nav />
@@ -372,46 +418,15 @@ export default function CohortDashboardPage() {
         )}
 
         {cohorts && cohorts.length > 0 && (
-          <div className="cohort-grid">
-            {cohorts.map((c) => {
-              // Status is inferred from solve history: never solved = Draft.
-              const solved = !!c.last_solve_at;
-              const tint = cohortTint(c.id);
-              const studentCount = c.student_count ?? 0;
-              return (
-                <article key={c.id} className={`cohort-card${solved ? '' : ' empty'}`}>
-                  <div className="cohort-card-top">
-                    <div className="cohort-icon" style={{ background: tint.bg, color: tint.fg }}><PersonIcon size={22} /></div>
-                    <span className="status-wrap">
-                      <span className={`status-pill ${solved ? 'active' : 'draft'}`}>{solved ? t('Active') : t('Draft')}</span>
-                      <HelpTip text={t('Active: it already has class lists. Draft: no class lists yet.')} />
-                    </span>
-                    <CardMenu onEdit={() => setEditing(c)} onDelete={() => setDeleting(c)} />
-                  </div>
-                  <div>
-                    <h2 className="cohort-name">{c.name}</h2>
-                    <div className="cohort-sub">
-                      {studentCount === 1 ? t('{n} student', { n: studentCount }) : t('{n} students', { n: studentCount })} · {c.num_classes === 1 ? t('{n} class', { n: c.num_classes }) : t('{n} classes', { n: c.num_classes })}
-                      {c.year ? ` · ${c.year}` : ''}
-                    </div>
-                  </div>
-                  {solved ? (
-                    <div className="cohort-solved">
-                      {t('Last solved')} <strong title={new Date(c.last_solve_at!).toLocaleString(getLocale())}>{timeAgo(c.last_solve_at!)}</strong>
-                    </div>
-                  ) : (
-                    <div className="cohort-empty-note">
-                      <strong>{t('No solves yet')}</strong>
-                      <span>{t('Add constraints and run your first solve.')}</span>
-                    </div>
-                  )}
-                  <Link to={`/cohorts/${c.id}`} className={`btn ${solved ? 'btn-primary' : 'btn-secondary'} cohort-open`}>
-                    {t('Open')} →
-                  </Link>
-                </article>
-              );
-            })}
-          </div>
+          <>
+            {owned.length > 0 && <div className="cohort-grid">{owned.map(renderCard)}</div>}
+            {shared.length > 0 && (
+              <section style={{ marginTop: 36 }} aria-labelledby="shared-cohorts-heading">
+                <h2 id="shared-cohorts-heading" className="caps-label" style={{ marginBottom: 14 }}>{t('Shared with me')}</h2>
+                <div className="cohort-grid">{shared.map(renderCard)}</div>
+              </section>
+            )}
+          </>
         )}
       </div>
 

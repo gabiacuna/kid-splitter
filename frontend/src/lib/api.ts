@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { CohortMember, CreatedInvite, GrantableRole, InvitePreview, PendingInvite, Role, ShareLink } from './types';
 
 export const API_BASE = import.meta.env.VITE_API_URL || '/api';
 /** Default request timeout. Long calls (solve) pass their own `timeout`. */
@@ -60,3 +61,40 @@ api.interceptors.response.use(
 );
 
 export default api;
+
+// ---------------------------------------------------------------------------
+// Sharing: members, invites, public links, export
+// ---------------------------------------------------------------------------
+
+export const membersApi = {
+  list: (cohortId: string) => api.get<CohortMember[]>(`/cohorts/${cohortId}/members`).then((r) => r.data),
+  changeRole: (cohortId: string, teacherId: string, role: GrantableRole) =>
+    api.patch<CohortMember>(`/cohorts/${cohortId}/members/${teacherId}`, { role }).then((r) => r.data),
+  remove: (cohortId: string, teacherId: string) => api.delete(`/cohorts/${cohortId}/members/${teacherId}`),
+  leave: (cohortId: string) => api.delete(`/cohorts/${cohortId}/members/me`),
+  transfer: (cohortId: string, teacherId: string) => api.post(`/cohorts/${cohortId}/transfer`, { teacher_id: teacherId }),
+};
+
+export const invitesApi = {
+  create: (cohortId: string, email: string, role: GrantableRole) =>
+    api.post<CreatedInvite>(`/cohorts/${cohortId}/invites`, { email, role }).then((r) => r.data),
+  listPending: (cohortId: string) => api.get<PendingInvite[]>(`/cohorts/${cohortId}/invites`).then((r) => r.data),
+  renew: (inviteId: string) => api.post<CreatedInvite>(`/invites/${inviteId}/renew`).then((r) => r.data),
+  revoke: (inviteId: string) => api.delete(`/invites/${inviteId}`),
+  preview: (token: string) => api.get<InvitePreview>(`/invites/by-token/${token}`).then((r) => r.data),
+  accept: (token: string) => api.post<{ cohort_id: string; role: Role }>(`/invites/by-token/${token}/accept`).then((r) => r.data),
+};
+
+export const shareLinksApi = {
+  list: (cohortId: string) => api.get<ShareLink[]>(`/cohorts/${cohortId}/share-links`).then((r) => r.data),
+  /** Same endpoint the solution's Share button uses. */
+  revoke: (solutionId: string) => api.delete(`/solutions/${solutionId}/share`),
+};
+
+/** Account export URL. Repeats `cohort_id` per cohort; no ids = the owned cohorts (server default). */
+export function accountExportPath(cohortIds: string[]): string {
+  if (cohortIds.length === 0) return '/account/export.xlsx';
+  const params = new URLSearchParams();
+  for (const id of cohortIds) params.append('cohort_id', id);
+  return `/account/export.xlsx?${params.toString()}`;
+}

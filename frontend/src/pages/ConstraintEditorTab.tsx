@@ -261,10 +261,12 @@ function useConstraintRow<T extends { id?: string }>(
 interface RowProps<T> {
   rowKey: string; draft: T; students: Student[]; cohortId: string; onRemoved: (key: string) => void;
   onCreated?: (key: string, id: string) => void;
+  /** Viewers: the row is shown but has no delete control (the fieldset around it disables the inputs). */
+  readOnly?: boolean;
 }
 
 // Memoised: a CSV import can create hundreds of rows, each with a full student list.
-const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated }:
+const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated, readOnly }:
   RowProps<BinaryDraft> & { badgeId?: number; badgeSeverity?: 'hard' | 'soft' }) {
   const { c, update, error, deleting, handleDelete, incomplete } =
     useConstraintRow('binary', draft, cohortId, isBinaryComplete, binaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id));
@@ -281,14 +283,14 @@ const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, b
       />
       <HardCheckbox checked={c.is_hard} onChange={(v) => update({ is_hard: v })} />
       <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard} />
-      <DeleteControl onDelete={handleDelete} busy={deleting} />
+      {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
       {incomplete && <span className="row-hint">{t('Choose both students — the rule saves once it’s complete.')}</span>}
       {error && <span className="form-error row-hint">{error}</span>}
     </div>
   );
 });
 
-const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved }: RowProps<UnaryDraft>) {
+const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, readOnly }: RowProps<UnaryDraft>) {
   const { c, update, error, deleting, handleDelete, incomplete } =
     useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey));
   const needsParam = needsTagParam(c.type);
@@ -316,7 +318,7 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
       </select>
       <HardCheckbox checked={c.is_hard} onChange={(v) => update({ is_hard: v })} />
       <WeightSlider value={c.weight} onChange={(v) => update({ weight: v })} disabled={c.is_hard} />
-      <DeleteControl onDelete={handleDelete} busy={deleting} />
+      {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
       {needsParam && (
         <div className="unary-params">
           <span>{t('At most')}</span>
@@ -405,7 +407,7 @@ function ConflictBanner({ groups, binary, students }: { groups: ConflictGroup[];
 let _tempKey = 0;
 const newKey = () => `new-${++_tempKey}`;
 
-export default function ConstraintEditorTab({ cohortId, onGoToSolutions }: { cohortId: string; onGoToSolutions?: () => void }) {
+export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnly = false }: { cohortId: string; onGoToSolutions?: () => void; readOnly?: boolean }) {
   const qc = useQueryClient();
   const t = useT();
 
@@ -511,12 +513,13 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions }: { coh
           <div className="empty-state constraints-empty">
             <h3>{t('No preferences yet')}</h3>
             <p>{t('They’re optional: you can generate class lists without them.')}</p>
-            <p>{t('Add one when two students should share a class, or be kept apart.')}</p>
+            {!readOnly && <p>{t('Add one when two students should share a class, or be kept apart.')}</p>}
             {onGoToSolutions && (
               <button type="button" className="btn btn-secondary" onClick={onGoToSolutions}>{t('Go to class lists →')}</button>
             )}
           </div>
         )}
+        <fieldset disabled={readOnly} className="fieldset-reset">
         {binaryRows.length > 0 && (
           <div className="constraint-header">
             <span>{t('Student A')}</span><span>{t('Student B')}</span>
@@ -549,14 +552,19 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions }: { coh
               badgeSeverity={badge?.severity}
               onRemoved={removeBinary}
               onCreated={binaryCreated}
+              readOnly={readOnly}
             />
           );
         })}
-        <button type="button" className="add-constraint" onClick={addBinary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
-          {t('+ Add constraint')}
-        </button>
+        </fieldset>
+        {!readOnly && (
+          <button type="button" className="add-constraint" onClick={addBinary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
+            {t('+ Add constraint')}
+          </button>
+        )}
         {noStudents && <p id={noStudentsReasonId} className="disabled-reason">{t('Add students before creating constraints.')}</p>}
 
+        {(!readOnly || unaryCount > 0) && (
         <details className="advanced-constraints" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}>
           <summary>
             {unaryCount > 0
@@ -564,6 +572,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions }: { coh
               : t('Advanced: class-size and tag limits')}
           </summary>
           <p className="advanced-hint">{t('Rules about a single student — e.g. a smaller class, or at most N classmates with a given tag.')}</p>
+          <fieldset disabled={readOnly} className="fieldset-reset">
           {unaryRows.map((r) => (
             <UnaryRow
               key={r.key}
@@ -572,12 +581,17 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions }: { coh
               students={students}
               cohortId={cohortId}
               onRemoved={removeUnary}
+              readOnly={readOnly}
             />
           ))}
-          <button type="button" className="add-constraint" onClick={addUnary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
-            {t('+ Add advanced rule')}
-          </button>
+          </fieldset>
+          {!readOnly && (
+            <button type="button" className="add-constraint" onClick={addUnary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
+              {t('+ Add advanced rule')}
+            </button>
+          )}
         </details>
+        )}
       </div>
     </SaveTrackerContext.Provider>
   );

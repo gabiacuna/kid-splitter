@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import api from '../lib/api';
 import { downloadFile } from '../lib/download';
-import type { AccountSummary, Teacher } from '../lib/types';
+import api, { accountExportPath } from '../lib/api';
+import type { AccountSummary, Cohort, Teacher } from '../lib/types';
+import { accountSummaryKey, cohortsKey } from '../lib/queryKeys';
+import { roleName } from '../lib/roles';
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
 import Nav from '../components/Nav';
@@ -11,7 +13,7 @@ import { useToast } from '../components/Toast';
 import { SheetIcon } from '../components/Icons';
 import Modal from '../components/Modal';
 import ErrorState from '../components/ErrorState';
-import { loadErrorMessage } from '../lib/errors';
+import { httpStatus, loadErrorMessage } from '../lib/errors';
 
 function SchoolSection() {
   const t = useT();
@@ -191,18 +193,16 @@ function PasswordSection() {
   );
 }
 
-function DeleteAccountModal({ onClose }: { onClose: () => void }) {
+function DeleteAccountModal({ onClose, onExport }: { onClose: () => void; onExport: () => void }) {
   const t = useT();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { setTeacher } = useAuth();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [downloading, setDownloading] = useState(false);
-  const [downloadFailed, setDownloadFailed] = useState(false);
 
   const { data: summary, isError: summaryFailed, error: summaryError, refetch: refetchSummary, isRefetching } = useQuery<AccountSummary>({
-    queryKey: ['account-summary'],
+    queryKey: accountSummaryKey,
     queryFn: () => api.get('/account/summary').then((r) => r.data),
     staleTime: 0,
   });
@@ -223,39 +223,50 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
     },
   });
 
-  async function download() {
-    setDownloading(true); setDownloadFailed(false);
-    try {
-      await downloadFile('/account/export.xlsx', t('kid-splitter-data.xlsx'));
-    } catch {
-      setDownloadFailed(true);
-    } finally {
-      setDownloading(false);
-    }
-  }
-
   const count = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
 
   return (
     <Modal title={t('Delete your account?')} onClose={onClose} dirty={!!password} busy={remove.isPending}>
         <p className="modal-text">{t('This permanently deletes your login and all your data. It cannot be undone:')}</p>
         {summary ? (
+          <>
           <ul className="deletion-list">
             <li>{count(summary.cohorts, '{n} cohort', '{n} cohorts')}</li>
             <li>{count(summary.students, '{n} student', '{n} students')}</li>
             <li>{count(summary.solutions, '{n} saved solution option', '{n} saved solution options')}</li>
             <li>{count(summary.share_links, '{n} active share link', '{n} active share links')}</li>
           </ul>
+          {summary.cohort_plan.length > 0 && (
+            <>
+              <p className="modal-text" style={{ marginBottom: 6 }}>{t('What happens to your cohorts:')}</p>
+              <ul className="deletion-list">
+                {summary.cohort_plan.map((p) => (
+                  <li key={p.cohort_id}>
+                    {p.outcome === 'transfer' && p.transfer_to_email
+                      ? t('{name} will pass to {email}', { name: p.name, email: p.transfer_to_email })
+                      : t('{name} will be deleted', { name: p.name })}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {summary.shared_memberships > 0 && (
+            <p className="modal-text">
+              {summary.shared_memberships === 1
+                ? t('You will also leave {n} shared cohort.', { n: 1 })
+                : t('You will also leave {n} shared cohorts.', { n: summary.shared_memberships })}
+            </p>
+          )}
+          </>
         ) : summaryFailed ? (
           <ErrorState compact message={loadErrorMessage(summaryError, 'We couldn’t load what will be deleted.')} onRetry={() => refetchSummary()} retrying={isRefetching} />
         ) : <div className="spinner" />}
 
         <div className="deletion-download">
           <p>{t('Want to keep your class lists? Download everything first.')}</p>
-          <button type="button" className="export-btn" onClick={download} disabled={downloading}>
-            <SheetIcon />{downloading ? t('Preparing…') : t('Download my data (.xlsx)')}
+          <button type="button" className="export-btn" onClick={onExport}>
+            <SheetIcon />{t('Download my data (.xlsx)')}
           </button>
-          {downloadFailed && <span className="export-error" role="alert">{t('Download failed — try again')}</span>}
         </div>
 
         <form onSubmit={(e) => { e.preventDefault(); if (password) { setError(''); remove.mutate(); } }}>
@@ -279,9 +290,104 @@ function DeleteAccountModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Export as a dialog: pick the cohorts whose student data goes into the file. */
+function ExportDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
+  const { showToast } = useToast();
+  const { data: cohorts, isError, error, refetch, isRefetching } = useQuery<Cohort[]>({
+    queryKey: cohortsKey,
+    queryFn: () => api.get('/cohorts').then((r) => r.data.cohorts),
+  });
+  // null = not touched yet: owned cohorts start checked.
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const list = cohorts ?? [];
+  const ownedIds = list.filter((c) => c.my_role === 'owner').map((c) => c.id);
+  const selected = picked ?? new Set(ownedIds);
+  const selectable = (c: Cohort) => c.my_role !== 'viewer';
+  const chosen = list.filter((c) => selected.has(c.id) && selectable(c)).map((c) => c.id);
+  // With nothing chosen the server falls back to the owned cohorts: fine only when I own none.
+  const canDownload = !!cohorts && (chosen.length > 0 || ownedIds.length === 0) && !busy;
+
+  function toggle(id: string) {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setPicked(next);
+  }
+
+  async function download() {
+    setBusy(true);
+    try {
+      await downloadFile(accountExportPath(chosen), t('kid-splitter-data.xlsx'));
+      onClose();
+    } catch (err) {
+      showToast(httpStatus(err) === 403 ? t('You can only export cohorts you own or edit.') : t('Download failed — try again'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={t('Export your data')} onClose={onClose} busy={busy}>
+      <p className="modal-text">
+        {t('Choose the cohorts to include. Student data is only exported for cohorts you own or edit. The file always lists the cohorts shared with you, without student data.')}
+      </p>
+      {!cohorts && isError && (
+        <ErrorState compact message={loadErrorMessage(error, 'We couldn’t load your cohorts.')} onRetry={() => refetch()} retrying={isRefetching} />
+      )}
+      {!cohorts && !isError && <div className="spinner" />}
+      {cohorts && (
+        <>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set(list.filter(selectable).map((c) => c.id)))}>{t('All')}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set())}>{t('None')}</button>
+          </div>
+          {list.length === 0 ? (
+            <p className="form-hint">{t('You have no cohorts yet.')}</p>
+          ) : (
+            <ul className="export-checklist" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {list.map((c) => {
+                const canPick = selectable(c);
+                return (
+                  <li key={c.id}>
+                    <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', opacity: canPick ? 1 : 0.6 }}>
+                      <input
+                        type="checkbox"
+                        checked={canPick && selected.has(c.id)}
+                        disabled={!canPick || busy}
+                        onChange={() => toggle(c.id)}
+                        style={{ marginTop: 3 }}
+                      />
+                      <span>
+                        <strong>{c.name}</strong>{c.year ? ` · ${c.year}` : ''}
+                        <span className="form-hint" style={{ display: 'block' }}>
+                          {canPick
+                            ? t('Your role: {role}', { role: roleName(c.my_role, t) })
+                            : t('Viewers can’t export student data')}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+      <div className="modal-footer" style={{ marginTop: 16 }}>
+        <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{t('Cancel')}</button>
+        <button type="button" className="btn btn-primary" onClick={download} disabled={!canDownload}>
+          {busy ? t('Preparing…') : t('Download .xlsx')}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export default function ProfilePage() {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   return (
     <>
@@ -298,13 +404,22 @@ export default function ProfilePage() {
 
         <PasswordSection />
 
+        <section className="card profile-section">
+          <h2 className="profile-heading">{t('Export data')}</h2>
+          <p>{t('Download your cohorts, students and class lists as a spreadsheet.')}</p>
+          <button type="button" className="export-btn" onClick={() => setExporting(true)}>
+            <SheetIcon />{t('Export my data (.xlsx)')}
+          </button>
+        </section>
+
         <section className="card profile-section danger-zone">
           <h2 className="profile-heading">{t('Delete account')}</h2>
           <p>{t('Permanently delete your login and every cohort, student, preference, solution and share link. This cannot be undone.')}</p>
           <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)}>{t('Delete my account')}</button>
         </section>
       </div>
-      {confirming && <DeleteAccountModal onClose={() => setConfirming(false)} />}
+      {confirming && <DeleteAccountModal onClose={() => setConfirming(false)} onExport={() => setExporting(true)} />}
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </>
   );
 }

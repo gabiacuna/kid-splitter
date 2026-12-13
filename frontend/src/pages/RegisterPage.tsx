@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../lib/api';
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
@@ -7,6 +7,7 @@ import ResendConfirmation from '../components/ResendConfirmation';
 import AuthShell from '../components/AuthShell';
 import { errorDetail, httpStatus, isNetworkError } from '../lib/errors';
 import { EyeIcon, EyeOffIcon } from '../components/Icons';
+import { nextQuery, safeNext } from '../lib/next';
 
 interface FieldErrors {
   school_name?: string;
@@ -20,6 +21,8 @@ export default function RegisterPage() {
   const id = useId();
   const { teacher, setTeacher } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const next = safeNext(searchParams.get('next'));
   const [schoolName, setSchoolName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -31,7 +34,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
 
-  if (teacher) return <Navigate to="/cohorts" replace />;
+  if (teacher) return <Navigate to={next} replace />;
 
   function validateField(name: string, value: string): string {
     if (name === 'school_name' && !value.trim()) return t('School name is required.');
@@ -70,7 +73,7 @@ export default function RegisterPage() {
       } else {
         // No email confirmation required: the session cookies are already set.
         setTeacher(res.data.teacher);
-        navigate('/cohorts');
+        navigate(next);
       }
     } catch (err: unknown) {
       const status = httpStatus(err);
@@ -117,7 +120,7 @@ export default function RegisterPage() {
         <p className="auth-link" style={{ marginTop: 20 }}>
           <button type="button" className="link-button" onClick={() => setDone(false)}>{t('Wrong email? Change it')}</button>
           {' · '}
-          <Link to="/login">{t('Back to sign in')}</Link>
+          <Link to={`/login${nextQuery(searchParams.get('next'))}`}>{t('Back to sign in')}</Link>
         </p>
       </AuthShell>
     );
@@ -231,7 +234,7 @@ export default function RegisterPage() {
         </button>
       </form>
       <p className="auth-link">
-        {t('Already have an account?')} <Link to="/login">{t('Sign in')}</Link>
+        {t('Already have an account?')} <Link to={`/login${nextQuery(searchParams.get('next'))}`}>{t('Sign in')}</Link>
       </p>
     </AuthShell>
   );

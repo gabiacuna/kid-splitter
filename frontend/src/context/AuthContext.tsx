@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import { httpStatus } from '../lib/errors';
 import type { Teacher } from '../lib/types';
+import { nextQuery } from '../lib/next';
 
 /**
  * - `loading`: first /auth/me in flight.
@@ -17,7 +18,8 @@ interface AuthContextValue {
   isLoading: boolean;
   status: AuthStatus;
   setTeacher: (t: Teacher | null) => void;
-  logout: () => Promise<void>;
+  /** `next`: where to send the teacher after signing out (e.g. back to an invite link). */
+  logout: (next?: string) => Promise<void>;
   retry: () => void;
 }
 
@@ -70,14 +72,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('auth:logout', handleForceLogout);
   }, [navigate]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (next?: string) => {
     try {
       await api.post('/auth/logout');
     } catch {
       // ignore
     }
     setTeacher(null);
-    navigate('/login');
+    navigate(`/login${nextQuery(next)}`);
   }, [navigate]);
 
   return (
