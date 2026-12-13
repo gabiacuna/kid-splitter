@@ -1,10 +1,11 @@
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy import String, Boolean, Float, Integer, ForeignKey, DateTime, func, CheckConstraint
 from ..db import Base
+from .versioning import Versioned
 import uuid
 
 
-class BinaryConstraint(Base):
+class BinaryConstraint(Versioned, Base):
     __tablename__ = "binary_constraints"
     __table_args__ = (
         CheckConstraint("type IN ('together', 'separate')", name="binary_type_check"),
@@ -22,7 +23,7 @@ class BinaryConstraint(Base):
     updated_at:   Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
-class UnaryConstraint(Base):
+class UnaryConstraint(Versioned, Base):
     __tablename__ = "unary_constraints"
     __table_args__ = (
         CheckConstraint(

@@ -203,6 +203,38 @@ async def test_deleted_row_is_404(db, client_as, world, case):
     assert r.status_code == 404
 
 
+async def test_same_tags_in_other_order_is_not_a_conflict(db, client_as, world):
+    v = (await _row(db, Student.__table__, world.s1.id))["version"]
+    # The other teacher sets the tags in one order...
+    await client_as(world.editor).put(f"/api/students/{world.s1.id}", json={"tags": ["esl", "nuevo"]})
+
+    # ...and this teacher saved them in the other order: same set, no conflict.
+    r = await client_as(world.owner).put(
+        f"/api/students/{world.s1.id}",
+        json={"version": v, "tags": ["nuevo", "esl"], "base": {"tags": ["nuevo", "esl"]}},
+    )
+
+    assert r.status_code == 200, r.text
+    assert set((await _row(db, Student.__table__, world.s1.id))["tags"]) == {"esl", "nuevo"}
+
+
+async def test_missing_base_counts_as_null(db, client_as, world):
+    # Gender is null on s2. Base omits gender: null vs null is no conflict...
+    v = (await _row(db, Student.__table__, world.s2.id))["version"]
+    r = await client_as(world.owner).put(
+        f"/api/students/{world.s2.id}", json={"version": v, "first_name": "Beto J", "base": {"first_name": "Beto"}, "gender": None}
+    )
+    assert r.status_code == 200, r.text
+
+    # ...but if the other teacher has since set a gender, a missing base value conflicts.
+    await client_as(world.editor).put(f"/api/students/{world.s2.id}", json={"gender": "boy"})
+    r = await client_as(world.owner).put(
+        f"/api/students/{world.s2.id}", json={"version": v, "gender": "girl", "base": {}}
+    )
+    assert r.status_code == 409
+    assert r.json()["conflicting_fields"] == ["gender"]
+
+
 async def test_create_student_sets_version_and_updated_by(client_as, world):
     r = await client_as(world.owner).post(
         f"/api/cohorts/{world.cohort.id}/students", json={"first_name": "Caro", "last_name": "Lee"}
@@ -233,8 +265,11 @@ async def test_create_constraints_set_updated_by(db, client_as, world):
     assert binary.json()["version"] == 1 and binary.json()["updated_by"]["teacher_id"] == world.owner.id
     assert unary.json()["version"] == 1 and unary.json()["updated_by"]["teacher_id"] == world.owner.id
 
-    listed = await owner.get(f"/api/cohorts/{world.cohort.id}/constraints")
-    assert all(c["updated_by"]["teacher_id"] == world.owner.id for c in listed.json()["binary"] + listed.json()["unary"])
+    listed = (await owner.get(f"/api/cohorts/{world.cohort.id}/constraints")).json()
+    new_ids = {binary.json()["id"], unary.json()["id"]}
+    created = [c for c in listed["binary"] + listed["unary"] if c["id"] in new_ids]
+    assert len(created) == 2
+    assert all(c["updated_by"] == {"teacher_id": world.owner.id, "email": world.owner.email} for c in created)
 
 
 async def test_csv_import_confirm_sets_updated_by(db, client_as, world):

@@ -8,6 +8,7 @@ from ..models.student import Student
 from ..models.teacher import Teacher
 from ..models.constraint import BinaryConstraint
 from ..permissions import CohortAccess, Role, cohort_role, require_access_to
+from ..services.concurrency import changed_fields, lock_for_write
 from ..schemas.student import (
     StudentCreate, StudentUpdate, StudentOut,
     ImportConfirmRequest, ImportConfirmResponse, ImportPreviewRow, ImportPreviewResponse,
@@ -82,6 +83,7 @@ async def list_students(
 async def add_student(
     body: StudentCreate,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     cohort = access.cohort
@@ -92,6 +94,7 @@ async def add_student(
         tags=body.tags,
         gender=body.gender,
         import_source="manual",
+        updated_by_id=teacher.id,
     )
     db.add(student)
     await db.commit()
@@ -189,6 +192,7 @@ async def import_rematch(
 async def import_confirm(
     body: ImportConfirmRequest,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     cohort = access.cohort
@@ -202,6 +206,7 @@ async def import_confirm(
             tags=row.tags,
             gender=row.gender,
             import_source="csv",
+            updated_by_id=teacher.id,
         )
         db.add(s)
         students.append(s)
@@ -236,6 +241,7 @@ async def import_confirm(
             is_hard=False,
             weight=p.weight,
             notes="From CSV import",
+            updated_by_id=teacher.id,
         ))
 
     await db.commit()
@@ -259,7 +265,12 @@ async def update_student(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    student, _, _ = await require_access_to(db, Student, student_id, teacher, Role.editor)
+    await require_access_to(db, Student, student_id, teacher, Role.editor)
+    # Explicit null is a real write ("unknown"), so gender is the one nullable field.
+    changes = changed_fields(body, nullable=frozenset({"gender"}))
+    student, conflict = await lock_for_write(db, Student, student_id, body, changes, StudentOut)
+    if conflict is not None:
+        return conflict
 
     if body.first_name is not None:
         student.first_name = body.first_name
@@ -267,9 +278,9 @@ async def update_student(
         student.last_name = body.last_name
     if body.tags is not None:
         student.tags = body.tags
-    # Explicit null is a real write ("unknown"), so test presence, not value.
-    if "gender" in body.model_fields_set:
+    if "gender" in changes:
         student.gender = body.gender
+    student.updated_by_id = teacher.id
 
     await db.commit()
     await db.refresh(student)

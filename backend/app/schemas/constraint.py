@@ -1,7 +1,9 @@
 import re
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Optional, Literal
+from typing import Any, Optional, Literal
 from datetime import datetime
+
+from .versioning import UpdatedByOut
 
 _TAG_RE = re.compile(r'^[a-zA-Z0-9_-]+$')
 
@@ -38,6 +40,9 @@ class BinaryConstraintUpdate(BaseModel):
     is_hard: Optional[bool] = None
     weight:  Optional[float] = None
     notes:   Optional[str] = Field(default=None, max_length=1000)
+    # Optimistic concurrency (see services/concurrency.py).
+    version: Optional[int] = None
+    base:    Optional[dict[str, Any]] = None
 
     @field_validator("weight")
     @classmethod
@@ -81,6 +86,9 @@ class UnaryConstraintUpdate(BaseModel):
     parameter: Optional[int] = None
     is_hard:   Optional[bool] = None
     weight:    Optional[float] = None
+    # Optimistic concurrency (see services/concurrency.py).
+    version:   Optional[int] = None
+    base:      Optional[dict[str, Any]] = None
 
     @field_validator("tag")
     @classmethod
@@ -107,6 +115,8 @@ class BinaryConstraintOut(BaseModel):
     weight:       float
     notes:        Optional[str]
     created_at:   datetime
+    version:      int
+    updated_by:   Optional[UpdatedByOut] = None
 
     model_config = {"from_attributes": True}
 
@@ -121,6 +131,8 @@ class UnaryConstraintOut(BaseModel):
     is_hard:    bool
     weight:     float
     created_at: datetime
+    version:    int
+    updated_by: Optional[UpdatedByOut] = None
 
     model_config = {"from_attributes": True}
 

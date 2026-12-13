@@ -16,6 +16,7 @@ from ..schemas.constraint import (
 from ..permissions import CohortAccess, Role, cohort_role, require_access_to
 from ..services.validator import detect_conflicts, short_display_names
 from ..services.csv_import import normalize_name
+from ..services.concurrency import changed_fields, lock_for_write
 
 router = APIRouter(tags=["constraints"])
 
@@ -60,6 +61,7 @@ async def list_constraints(
 async def add_binary_constraint(
     body: BinaryConstraintCreate,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     cohort = access.cohort
@@ -75,6 +77,7 @@ async def add_binary_constraint(
         is_hard=body.is_hard,
         weight=body.weight,
         notes=body.notes,
+        updated_by_id=teacher.id,
     )
     db.add(c)
     await db.commit()
@@ -86,6 +89,7 @@ async def add_binary_constraint(
 async def add_unary_constraint(
     body: UnaryConstraintCreate,
     access: CohortAccess = Depends(cohort_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
     cohort = access.cohort
@@ -100,6 +104,7 @@ async def add_unary_constraint(
         parameter=body.parameter,
         is_hard=body.is_hard,
         weight=body.weight,
+        updated_by_id=teacher.id,
     )
     db.add(c)
     await db.commit()
@@ -114,7 +119,12 @@ async def update_binary_constraint(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    c, _, _ = await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
+    await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
+    c, conflict = await lock_for_write(
+        db, BinaryConstraint, constraint_id, body, changed_fields(body), BinaryConstraintOut
+    )
+    if conflict is not None:
+        return conflict
 
     # Students are editable too (the editor autosaves every field).
     new_a = body.student_a_id or c.student_a_id
@@ -134,6 +144,7 @@ async def update_binary_constraint(
         c.weight = body.weight
     if body.notes is not None:
         c.notes = body.notes
+    c.updated_by_id = teacher.id
 
     await db.commit()
     await db.refresh(c)
@@ -147,7 +158,12 @@ async def update_unary_constraint(
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    c, _, _ = await require_access_to(db, UnaryConstraint, constraint_id, teacher, Role.editor)
+    await require_access_to(db, UnaryConstraint, constraint_id, teacher, Role.editor)
+    c, conflict = await lock_for_write(
+        db, UnaryConstraint, constraint_id, body, changed_fields(body), UnaryConstraintOut
+    )
+    if conflict is not None:
+        return conflict
 
     if body.student_id is not None and body.student_id != c.student_id:
         if not await _student_in_cohort(body.student_id, c.cohort_id, db):
@@ -163,6 +179,7 @@ async def update_unary_constraint(
         c.is_hard = body.is_hard
     if body.weight is not None:
         c.weight = body.weight
+    c.updated_by_id = teacher.id
 
     await db.commit()
     await db.refresh(c)

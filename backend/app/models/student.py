@@ -1,10 +1,11 @@
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import String, ARRAY, ForeignKey, DateTime, func
 from ..db import Base
+from .versioning import Versioned
 import uuid
 
 
-class Student(Base):
+class Student(Versioned, Base):
     __tablename__ = "students"
 
     id:            Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
