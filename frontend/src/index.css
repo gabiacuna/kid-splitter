@@ -924,6 +924,23 @@ input[type='range'] {
 .constraint-row.conflict-soft { border-style: dashed; background: var(--card); }
 .row-hint { grid-column: 1 / -1; font-size: 12px; color: var(--text3); margin-top: -4px; }
 
+/* Conflict notice: someone else changed a field you also changed. Inline, under the rule or student. */
+.conflict-notice {
+  grid-column: 1 / -1;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  background: oklch(97% 0.04 88);
+  color: var(--warn-text);
+  font-size: 14px;
+}
+.conflict-notice > svg { flex-shrink: 0; }
+.conflict-notice-text { flex: 1 1 260px; display: flex; flex-direction: column; gap: 2px; }
+.conflict-notice-text p { margin: 0; }
+.conflict-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.conflict-notice .btn-secondary { background: var(--card); border-color: var(--warn-border); color: var(--text); }
+.student-conflict-row td { padding: 0 12px 12px; }
+
 .conflict-badge {
   position: absolute; top: -9px; left: -9px;
   width: 18px; height: 18px; border-radius: 50%;

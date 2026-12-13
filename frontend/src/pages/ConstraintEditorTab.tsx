@@ -1,7 +1,7 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
-import type { BinaryConstraint, UnaryConstraint, Student, ConflictGroup, ValidationResult } from '../lib/types';
+import type { BinaryConstraint, UnaryConstraint, Student, ConflictGroup, ValidationResult, RowEditor } from '../lib/types';
 import { useToast } from '../components/Toast';
 import { TrashIcon } from '../components/Icons';
 import { validationKey } from '../lib/queryKeys';
@@ -10,22 +10,31 @@ import { useT } from '../i18n';
 import HelpTip from '../components/HelpTip';
 import TypeChip from '../components/TypeChip';
 import ErrorState from '../components/ErrorState';
-import { loadErrorMessage } from '../lib/errors';
+import { errorDetail, httpStatus, loadErrorMessage } from '../lib/errors';
+import { acceptTheirs, changedFields, editorName, mergeServer, rebase, readConflict, savePayload, type ConflictResponse, type Synced } from '../lib/concurrency';
+import ConflictNotice, { type ConflictItem } from '../components/ConflictNotice';
 
 /*
  * Constraint editor (design features 04 + 05).
  *
  * Autosave: every field change is debounced (~500ms) and saved; writes for one row are
- * serialised so they land in order. New rows live only in the client until complete
- * (both students chosen), then POST once and PUT afterwards. Validation re-runs only
- * after all pending saves settle, so the contradiction banner doesn't strobe mid-drag.
+ * serialised so they land in order. A save sends only the fields that differ from the last
+ * state the server confirmed, with that row's version and the values we last saw (lib/concurrency).
+ * If someone else changed one of those fields meanwhile, the row shows a conflict to settle.
+ * New rows live only in the client until complete (both students chosen), then POST once and
+ * PUT afterwards. Validation re-runs only after all pending saves settle, so the contradiction
+ * banner doesn't strobe mid-drag.
  */
 
 const SAVE_DEBOUNCE_MS = 500;
 const MAX_CHIPS = 5;
 
-type BinaryDraft = Omit<BinaryConstraint, 'id'> & { id?: string };
-type UnaryDraft = Omit<UnaryConstraint, 'id'> & { id?: string };
+/** Drafts of new rows have no id, version or editor yet. */
+type BinaryDraft = Omit<BinaryConstraint, 'id' | 'version' | 'updated_by'> & Partial<Pick<BinaryConstraint, 'id' | 'version' | 'updated_by'>>;
+type UnaryDraft = Omit<UnaryConstraint, 'id' | 'version' | 'updated_by'> & Partial<Pick<UnaryConstraint, 'id' | 'version' | 'updated_by'>>;
+/** A row as the server returned it from a write. */
+type Saved<T> = T & { id: string; version: number };
+type TFn = ReturnType<typeof useT>;
 interface Draft<T> { key: string; value: T }
 
 
@@ -57,23 +66,24 @@ function useSaveTracker(onSettled: () => void): [SaveState, SaveTracker] {
 }
 
 /**
- * Debounced, ordered autosave for one row. `persist(value, id)` returns the saved id.
+ * Debounced, ordered autosave for one row. `save(value)` resolves true when the row is in step
+ * with the server, false when it is held back (a conflict the teacher has to settle).
+ * `onError(e)` gets a failure, or `undefined` once a save goes through.
  * Returns `schedule(value)`; flushes a pending save on unmount so nothing is lost.
  */
 function useRowAutosave<T>(
-  initialId: string | undefined,
   isComplete: (v: T) => boolean,
-  persist: (v: T, id: string | undefined) => Promise<string>,
-  onError: (msg: string) => void,
+  save: (v: T) => Promise<boolean>,
+  onError: (e: unknown) => void,
 ) {
   const tracker = useContext(SaveTrackerContext);
-  const t = useT();
-  const idRef = useRef(initialId);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef<T | null>(null);
   const chain = useRef<Promise<void>>(Promise.resolve());
-  const persistRef = useRef(persist);
-  persistRef.current = persist;
+  const saveRef = useRef(save);
+  saveRef.current = save;
+  const errorRef = useRef(onError);
+  errorRef.current = onError;
 
   const flush = useCallback(() => {
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
@@ -83,16 +93,15 @@ function useRowAutosave<T>(
     tracker.begin();
     chain.current = chain.current.then(async () => {
       try {
-        idRef.current = await persistRef.current(value, idRef.current);
-        onError('');
-        tracker.end(true);
+        const inSync = await saveRef.current(value);
+        errorRef.current(undefined);
+        tracker.end(inSync);
       } catch (e) {
-        const detail = (e as { response?: { data?: { detail?: unknown } } }).response?.data?.detail;
-        onError(typeof detail === 'string' ? detail : t('Couldn’t save this rule. Check it and try again.'));
+        errorRef.current(e);
         tracker.end(false);
       }
     });
-  }, [isComplete, onError, tracker, t]);
+  }, [isComplete, tracker]);
 
   const schedule = useCallback((value: T) => {
     latest.current = value;
@@ -109,7 +118,7 @@ function useRowAutosave<T>(
     await chain.current;
   }, []);
 
-  return { schedule, idRef, settle };
+  return { schedule, settle };
 }
 
 // ---------------------------------------------------------------------------
@@ -183,6 +192,43 @@ type ConstraintCache = { binary: BinaryConstraint[]; unary: UnaryConstraint[] };
 
 const needsTagParam = (type: UnaryConstraint['type']) => type === 'max_flagged_peers' || type === 'max_conflict_peers';
 
+/** Rule types offered in the editor. max_conflict_peers behaves exactly like max_flagged_peers in the solver, so it's
+ *  no longer offered; rules already saved with it display as "Limit a tag". */
+const unaryLabels = (t: TFn): Partial<Record<UnaryConstraint['type'], string>> => ({
+  small_class: t('Prefers a smaller class'),
+  large_class: t('Prefers a larger class'),
+  max_flagged_peers: t('Limit a tag'),
+});
+
+/** How the conflict notice names a field and shows one of its values, in the editor's own wording. */
+function describeField(kind: Kind, field: string, value: unknown, students: Student[], t: TFn): { label: string; pronoun: string; text: string } {
+  const named = (id: unknown) => {
+    const s = students.find((x) => x.id === id);
+    return s ? `${s.first_name} ${s.last_name}` : '?';
+  };
+  switch (field) {
+    case 'student_a_id': return { label: t('the student A'), pronoun: t('it'), text: named(value) };
+    case 'student_b_id': return { label: t('the student B'), pronoun: t('it'), text: named(value) };
+    case 'student_id': return { label: t('the student'), pronoun: t('it'), text: named(value) };
+    case 'type': return kind === 'binary'
+      ? { label: t('the type'), pronoun: t('it'), text: value === 'together' ? t('Together') : t('Separate') }
+      : { label: t('the rule'), pronoun: t('it (feminine)'), text: unaryLabels(t)[value as UnaryConstraint['type']] ?? String(value) };
+    case 'is_hard': return { label: t('the hard setting'), pronoun: t('it (feminine)'), text: value ? t('Hard') : t('Soft') };
+    case 'weight': return { label: t('the weight'), pronoun: t('it'), text: String(value) };
+    case 'tag': return { label: t('the tag'), pronoun: t('it (feminine)'), text: value ? String(value) : '—' };
+    case 'parameter': return { label: t('the maximum'), pronoun: t('it'), text: value == null ? '—' : String(value) };
+    default: return { label: field, pronoun: t('it'), text: String(value) };
+  }
+}
+
+function conflictItems(kind: Kind, fields: string[], mine: object, theirs: object, students: Student[], t: TFn): ConflictItem[] {
+  return fields.map((f) => {
+    const m = describeField(kind, f, (mine as Record<string, unknown>)[f], students, t);
+    const th = describeField(kind, f, (theirs as Record<string, unknown>)[f], students, t);
+    return { label: m.label, pronoun: m.pronoun, mine: m.text, theirs: th.text };
+  });
+}
+
 const isBinaryComplete = (v: BinaryDraft) => !!v.student_a_id && !!v.student_b_id && v.student_a_id !== v.student_b_id;
 const binaryBody = (v: BinaryDraft) => ({
   student_a_id: v.student_a_id, student_b_id: v.student_b_id, type: v.type, is_hard: v.is_hard, weight: v.weight,
@@ -194,8 +240,8 @@ const unaryBody = (v: UnaryDraft) => ({
   tag: needsTagParam(v.type) ? v.tag : null, parameter: needsTagParam(v.type) ? v.parameter : null,
 });
 
-/** State, autosave and delete for one editable rule row; only the JSX differs per kind. */
-function useConstraintRow<T extends { id?: string }>(
+/** State, autosave, conflicts and delete for one editable rule row; only the JSX differs per kind. */
+function useConstraintRow<T extends { id?: string; version?: number; updated_by?: RowEditor | null }>(
   kind: Kind, draft: T, cohortId: string,
   isComplete: (v: T) => boolean, toBody: (v: T) => object, onRemoved: () => void,
   onCreated?: (id: string) => void,
@@ -205,35 +251,97 @@ function useConstraintRow<T extends { id?: string }>(
   const [c, setC] = useState(draft);
   const [error, setError] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [conflict, setConflict] = useState<ConflictResponse<Saved<T>> | null>(null);
+  const idRef = useRef(draft.id);
+  // The last state the server confirmed for this row. Autosave diffs against it.
+  const synced = useRef<Synced | null>(draft.id ? { body: toBody(draft), version: draft.version } : null);
   const qc = useQueryClient();
   const { showToast } = useToast();
   const tracker = useContext(SaveTrackerContext);
   const t = useT();
 
-  const persist = useCallback(async (v: T, id?: string) => {
-    const res = id
-      ? await api.put<{ id: string }>(`/constraints/${kind}/${id}`, toBody(v))
-      : await api.post<{ id: string }>(`/cohorts/${cohortId}/constraints/${kind}`, toBody(v));
+  const removeFromCache = useCallback((id: string) => {
+    qc.setQueryData<ConstraintCache>(['constraints', cohortId],
+      (old) => old && { ...old, [kind]: (old[kind] as { id: string }[]).filter((x) => x.id !== id) });
+  }, [qc, cohortId, kind]);
+
+  /** The server answered with this row: it becomes the confirmed state. `sent` is what this save carried. */
+  const adopt = useCallback((row: Saved<T>, sent: object) => {
+    const body = toBody(row);
+    synced.current = { body, version: row.version };
+    setC((d) => mergeServer(d, sent, body));
     // Write the saved rule into the cache right away. Rows are snapshotted from this cache when
     // the tab mounts, so a stale copy (before the post-save refetch lands) would bring back old
     // values on remount, and the next edit to that row would save them over the teacher's change.
-    const saved = res.data as { id: string };
     qc.setQueryData<ConstraintCache>(['constraints', cohortId], (old) => {
       if (!old) return old;
       const list = old[kind] as { id: string }[];
-      const next = list.some((x) => x.id === saved.id)
-        ? list.map((x) => (x.id === saved.id ? saved : x))
-        : [...list, saved];
+      const next = list.some((x) => x.id === row.id)
+        ? list.map((x) => (x.id === row.id ? row : x))
+        : [...list, row];
       return { ...old, [kind]: next };
     });
-    // A new rule's id only exists here; the editor needs it to badge and group the row.
-    if (!id) onCreatedRef.current?.(saved.id);
-    return saved.id;
   }, [kind, cohortId, toBody, qc]);
-  const { schedule, idRef, settle } = useRowAutosave(draft.id, isComplete, persist, setError);
+
+  const save = useCallback(async (v: T): Promise<boolean> => {
+    const body = toBody(v);
+    const id = idRef.current;
+    if (!id) {
+      const res = await api.post<Saved<T>>(`/cohorts/${cohortId}/constraints/${kind}`, body);
+      idRef.current = res.data.id;
+      adopt(res.data, body);
+      // A new rule's id only exists here; the editor needs it to badge and group the row.
+      onCreatedRef.current?.(res.data.id);
+      return true;
+    }
+    const s = synced.current;
+    const patch = s ? changedFields(body, s.body) : {};
+    if (!s || Object.keys(patch).length === 0) return true;
+    try {
+      const res = await api.put<Saved<T>>(`/constraints/${kind}/${id}`, savePayload(patch, s));
+      adopt(res.data, body);
+      return true;
+    } catch (e) {
+      if (httpStatus(e) === 404) {
+        showToast(t('This rule was deleted by someone else.'), 'error');
+        removeFromCache(id);
+        onRemoved();
+        return true;
+      }
+      const conflicted = readConflict<Saved<T>>(e);
+      if (!conflicted) throw e;
+      setConflict(conflicted);
+      return false;
+    }
+  }, [kind, cohortId, toBody, adopt, removeFromCache, showToast, t, onRemoved]);
+
+  const { schedule, settle } = useRowAutosave(isComplete, save, (e) => {
+    if (e === undefined) { setError(''); return; }
+    const detail = errorDetail(e);
+    setError(typeof detail === 'string' ? detail : t('Couldn’t save this rule. Check it and try again.'));
+  });
 
   function update(patch: Partial<T>) {
     setC((prev) => { const next = { ...prev, ...patch }; schedule(next); return next; });
+  }
+
+  /** Keep mine: the conflicting fields are measured against the server's current version, and resent. */
+  function keepMine() {
+    if (!conflict || !synced.current) return;
+    synced.current = rebase(synced.current, toBody(conflict.current), conflict.conflicting_fields, conflict.current.version);
+    setConflict(null);
+    schedule(c);
+  }
+
+  /** Use theirs: the conflicting fields take the server's values; other edits in the draft are kept and saved. */
+  function takeTheirs() {
+    if (!conflict || !synced.current) return;
+    const theirs = toBody(conflict.current);
+    const next = acceptTheirs(c, synced.current.body, theirs, conflict.conflicting_fields);
+    synced.current = { body: theirs, version: conflict.current.version };
+    setC(next);
+    setConflict(null);
+    schedule(next);
   }
 
   async function handleDelete() {
@@ -244,8 +352,7 @@ function useConstraintRow<T extends { id?: string }>(
     tracker.begin();
     try {
       await api.delete(`/constraints/${kind}/${id}`);
-      qc.setQueryData<ConstraintCache>(['constraints', cohortId],
-        (old) => old && { ...old, [kind]: (old[kind] as { id: string }[]).filter((x) => x.id !== id) });
+      removeFromCache(id);
       onRemoved();
       tracker.end(true);
     } catch {
@@ -255,7 +362,10 @@ function useConstraintRow<T extends { id?: string }>(
     }
   }
 
-  return { c, update, error, deleting, handleDelete, incomplete: !idRef.current && !isComplete(c) };
+  return {
+    c, update, error, deleting, handleDelete, incomplete: !idRef.current && !isComplete(c),
+    conflict, keepMine, takeTheirs,
+  };
 }
 
 interface RowProps<T> {
@@ -268,7 +378,7 @@ interface RowProps<T> {
 // Memoised: a CSV import can create hundreds of rows, each with a full student list.
 const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated, readOnly }:
   RowProps<BinaryDraft> & { badgeId?: number; badgeSeverity?: 'hard' | 'soft' }) {
-  const { c, update, error, deleting, handleDelete, incomplete } =
+  const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs } =
     useConstraintRow('binary', draft, cohortId, isBinaryComplete, binaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id));
   const t = useT();
   return (
@@ -286,12 +396,19 @@ const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, b
       {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
       {incomplete && <span className="row-hint">{t('Choose both students — the rule saves once it’s complete.')}</span>}
       {error && <span className="form-error row-hint">{error}</span>}
+      {conflict && (
+        <ConflictNotice
+          who={editorName(conflict.current.updated_by) ?? t('Someone')}
+          items={conflictItems('binary', conflict.conflicting_fields, binaryBody(c), binaryBody(conflict.current), students, t)}
+          onKeepMine={keepMine} onUseTheirs={takeTheirs}
+        />
+      )}
     </div>
   );
 });
 
 const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, readOnly }: RowProps<UnaryDraft>) {
-  const { c, update, error, deleting, handleDelete, incomplete } =
+  const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs } =
     useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey));
   const needsParam = needsTagParam(c.type);
   const t = useT();
@@ -302,13 +419,7 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
     if (c.tag) set.add(c.tag);
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [students, c.tag]);
-  // max_conflict_peers behaves exactly like max_flagged_peers in the solver, so it's
-  // no longer offered; rules already saved with it display as "Limit a tag".
-  const UNARY_LABELS: Partial<Record<UnaryConstraint['type'], string>> = {
-    small_class: t('Prefers a smaller class'),
-    large_class: t('Prefers a larger class'),
-    max_flagged_peers: t('Limit a tag'),
-  };
+  const UNARY_LABELS = unaryLabels(t);
   const shownType = c.type === 'max_conflict_peers' ? 'max_flagged_peers' : c.type;
   return (
     <div className={`constraint-row unary${incomplete ? ' incomplete' : ''}`}>
@@ -338,6 +449,13 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
       )}
       {incomplete && <span className="row-hint">{needsParam ? t('Choose a student, a tag and a maximum — it saves once complete.') : t('Choose a student — it saves once complete.')}</span>}
       {error && <span className="form-error row-hint">{error}</span>}
+      {conflict && (
+        <ConflictNotice
+          who={editorName(conflict.current.updated_by) ?? t('Someone')}
+          items={conflictItems('unary', conflict.conflicting_fields, unaryBody(c), unaryBody(conflict.current), students, t)}
+          onKeepMine={keepMine} onUseTheirs={takeTheirs}
+        />
+      )}
     </div>
   );
 });

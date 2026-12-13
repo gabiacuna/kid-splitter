@@ -89,7 +89,19 @@ export interface ShareLink {
 /** null = unknown: excluded from gender balancing, placed freely. */
 export type Gender = 'boy' | 'girl' | null;
 
-export interface Student {
+/** Who last wrote a row (null for rows written before tracking, or whose teacher was deleted). */
+export interface RowEditor {
+  teacher_id: string;
+  email: string;
+}
+
+/** Every editable row carries a version (bumped by the DB on each write) and who wrote it last. */
+export interface Versioned {
+  version: number;
+  updated_by: RowEditor | null;
+}
+
+export interface Student extends Versioned {
   id: string;
   cohort_id: string;
   first_name: string;
@@ -100,7 +112,7 @@ export interface Student {
   created_at: string;
 }
 
-export interface BinaryConstraint {
+export interface BinaryConstraint extends Versioned {
   id: string;
   student_a_id: string;
   student_b_id: string;
@@ -110,7 +122,7 @@ export interface BinaryConstraint {
   notes?: string;
 }
 
-export interface UnaryConstraint {
+export interface UnaryConstraint extends Versioned {
   id: string;
   student_id: string;
   type: 'small_class' | 'large_class' | 'max_flagged_peers' | 'max_conflict_peers';
