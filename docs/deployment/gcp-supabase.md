@@ -68,8 +68,8 @@ Browser
   - Copy `backend/pyproject.toml` and `backend/uv.lock`, run `uv sync --frozen --no-dev`.
   - Copy `backend/app`, `backend/alembic`, `backend/alembic.ini`, and `--from=frontend-build /app/frontend/dist ./static`.
   - Start command (`CMD`): optionally run `uv run alembic upgrade head` when `RUN_MIGRATIONS=true`, then `exec uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips=*`.
-    - `--proxy-headers` ensures `slowapi` rate-limiting sees the real client IP behind Cloud Run's load balancer.
-    - `--forwarded-allow-ips=*` is safe only because the container is reachable solely through Cloud Run's front end. Keep ingress restricted; do not expose the container directly.
+    - `--proxy-headers --forwarded-allow-ips=*` give the app the original `https` scheme.
+    - Rate limits do **not** use `request.client.host`: with `*`, uvicorn fills it from the *first* `X-Forwarded-For` entry, which the client can forge. `app.limiter.client_ip` uses the last entry instead, the one Cloud Run's front end appended. If a load balancer is ever put in front of Cloud Run, set `TRUSTED_PROXY_HOPS=2`.
 
 ### Running migrations (`RUN_MIGRATIONS`)
 
@@ -96,13 +96,14 @@ Migrations are **opt-in** and off by default. `backend/alembic/env.py` reads `DA
     uv run alembic upgrade head
   ```
   Alternatively, deploy with `RUN_MIGRATIONS=true` and the port-5432 `DATABASE_URL` for that run.
+- Migration `004` turns on Row Level Security (with no policies) and revokes the `anon`/`authenticated` roles' access on every app table, so Supabase's public Data API (REST/GraphQL) can't read or change them. The backend connects as the tables' owner, which RLS doesn't restrict. Afterwards, **Advisors → Security** in the dashboard should show no "RLS disabled" errors for these tables.
 - In **Supabase Dashboard → Authentication → URL Configuration**:
   - Set **Site URL** to `https://kid-splitter.com`.
   - Under **Redirect URLs**, add `<FRONTEND_URL>/reset-password` (the production URL, and `http://localhost:5173/reset-password` for local dev). Without it the password-reset email links to the Site URL instead of the reset page.
 
 ### 2. Cloud Run Service Settings (Always-Free Tier eligible)
 - **Region**: `us-central1` (Iowa) or `us-east1` (South Carolina) — Tier 1 regions required for the Cloud Run Always Free quota.
-- **Ingress**: restricted (not "all traffic" if avoidable). The app trusts `X-Forwarded-For` from any source (see `--forwarded-allow-ips=*` in the `Dockerfile`).
+- **Ingress**: all traffic (a domain mapping needs it). The app takes the client IP from the last `X-Forwarded-For` entry (see `app/limiter.py`).
 - **Scaling**: `min-instances = 0`, `max-instances = 3` (caps spend and protects DB connections).
 - **Resources**: `1` or `2` vCPU, `1 GiB` memory, CPU allocated only during request processing (`--cpu-throttling`).
 - **Health probes**: use `/api/health` for startup and liveness probes. It does not touch the database, so a Supabase hiccup does not restart the container.
@@ -135,6 +136,28 @@ The domain is registered at Cloudflare Registrar, so Cloudflare also hosts its D
 
 The `run.app` URL keeps working. Cloud Scheduler can keep pinging it.
 
+### Auth emails (custom SMTP + templates)
+
+Supabase's built-in mailer sends only a few emails per hour and uses Supabase's own templates. With custom SMTP, the project sends through [Resend](https://resend.com) (free: 100 emails/day, 3,000/month, shared by every project that uses the account) from `no-reply@kid-splitter.com`, with the templates in `docs/email-templates/`. Set it up on the dev project first, then repeat steps 3–5 for prod.
+
+1. **Verify the domain in Resend** (once, for both projects). In Resend → **Domains → Add domain**, enter `kid-splitter.com` and add the records it lists in Cloudflare → DNS, all **DNS only**:
+   - `MX` and `TXT` (SPF) on `send.kid-splitter.com`. They are on the `send` subdomain, so they don't clash with the root SPF record that Cloudflare Email Routing adds.
+   - `TXT` (DKIM) on `resend._domainkey`.
+   - Recommended: `TXT` on `_dmarc` with `v=DMARC1; p=none;`. Tighten it once mail is arriving.
+
+   Wait until Resend shows the domain as **Verified**.
+2. **Create an API key per project** in Resend → **API Keys**: permission **Sending access**, limited to `kid-splitter.com`, named e.g. `supabase-dev`. Each key is the SMTP password for one Supabase project.
+3. **Push the SMTP settings and templates** (needs a personal access token from supabase.com/dashboard/account/tokens):
+   ```bash
+   SUPABASE_ACCESS_TOKEN=<token> PROJECT_REF=<project-ref> \
+   SMTP_HOST=smtp.resend.com SMTP_PORT=465 SMTP_USER=resend SMTP_PASS=<resend-api-key> \
+   SMTP_SENDER_EMAIL=no-reply@kid-splitter.com SMTP_SENDER_NAME="kid splitter" \
+     python3 scripts/supabase-email-config.py
+   ```
+   Add `--dry-run` to print the payload without sending it. After a template change, run the script again with only `SUPABASE_ACCESS_TOKEN` and `PROJECT_REF`: it then updates the templates and leaves SMTP unchanged. To set everything by hand instead, use **Authentication → Emails → SMTP Settings**, then paste each template (everything after its header comment) and its subject into **Emails → Templates**.
+4. **Rate limit**: with custom SMTP, Supabase allows 30 auth emails per hour by default (**Authentication → Rate Limits**, or `EMAIL_RATE_LIMIT` in the script). That fits under Resend's 100/day.
+5. **Test**: sign up with a fresh address and request a password reset. Check that both emails arrive (and not in spam), that they come from `no-reply@kid-splitter.com`, and that both links work. Resend → **Emails** shows each send and its delivery status.
+
 ### 3. Cloud Scheduler Keep-Alive (Prevents Supabase 7-day pause)
 - Create a single Cloud Scheduler HTTP job (Always Free tier includes 3 jobs/month):
   - **Schedule**: `0 9 */3 * *` (every 3 days at 09:00 UTC)
@@ -155,4 +178,31 @@ One-time setup, from a machine with `gcloud` and `gh` logged in (project owner a
 
 It enables the required APIs, creates the `github-deployer` service account with the roles `deploy.sh` needs, creates a Workload Identity pool and provider limited to this repository, then creates the `production` environment and sets `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT` and `GCP_PROJECT_ID` on it. Re-running it is safe. Override defaults with `PROJECT_ID`, `REPO`, `POOL`, `PROVIDER`, `SA_NAME`.
 
-Migrations are not part of the pipeline: run `alembic upgrade head` against the direct connection (port `5432`) before merging a change that adds one, or deploy once with `RUN_MIGRATIONS=true`.
+### Dev service: deploy on push to `develop`
+
+A push to `develop` runs the `deploy-dev` job in the GitHub environment `development`. It runs the same `deploy.sh` with `SERVICE_NAME=kid-splitter-dev`, so it deploys a separate Cloud Run service in the same project. It reads its secrets with a `DEV_` prefix (`DEV_DATABASE_URL`, `DEV_SUPABASE_URL`, `DEV_SUPABASE_ANON_KEY`, `DEV_SUPABASE_SECRET_KEY`), so point those at a separate Supabase project and dev never touches production data. `APP_URL` defaults to the service's `run.app` URL.
+
+One-time setup:
+
+```bash
+ENV_NAME=development ./scripts/setup-cicd.sh   # creates the environment, limited to the develop branch
+printf '%s' '<value>' | gcloud secrets create DEV_DATABASE_URL --data-file=- --project kid-splitter-prod   # and the other three
+```
+
+Optional variables on the `development` environment: `APP_URL` (e.g. a custom dev domain) and `SECRET_PREFIX` (default `DEV_`; set it to an empty string only if you really want dev to share production's secrets).
+
+### Migrations in the pipeline
+
+Both deploy jobs run `scripts/migrate.sh` (`alembic upgrade head`) before `deploy.sh`; a failed migration stops the deploy. The app's `DATABASE_URL` secret uses the transaction pooler (port `6543`), which cannot run migrations, so the script reads a separate secret with the **session-pooler** connection (port `5432`, same host and user as `DATABASE_URL`):
+
+| Service | Secret |
+|---|---|
+| Production | `MIGRATION_DATABASE_URL` |
+| Dev | `DEV_MIGRATION_DATABASE_URL` |
+
+```bash
+printf '%s' 'postgresql+asyncpg://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres' \
+  | gcloud secrets create MIGRATION_DATABASE_URL --data-file=- --project kid-splitter-prod   # and DEV_MIGRATION_DATABASE_URL
+```
+
+Create both before the first deploy after this change, or the deploy fails with that instruction. Migrations must stay backwards compatible with the previous release, because the old revision keeps serving until the new one is ready. You can still run `alembic upgrade head` by hand, or deploy with `RUN_MIGRATIONS=true`.
