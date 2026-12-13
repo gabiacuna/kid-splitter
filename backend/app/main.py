@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db import get_db
 from .limiter import limiter
-from .routers import account, auth, cohorts, students, constraints, solve, share, members, invites
+from .routers import account, auth, cohorts, students, constraints, solve, share, members, invites, comments
 
 FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173")
 IS_PRODUCTION = os.environ.get("ENV") == "production"
@@ -94,6 +94,7 @@ api_router.include_router(solve.router)
 api_router.include_router(share.router)
 api_router.include_router(members.router)
 api_router.include_router(invites.router)
+api_router.include_router(comments.router)
 
 
 @api_router.get("/health")

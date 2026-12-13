@@ -82,7 +82,7 @@ class CohortOut(BaseModel):
     last_solve_at: Optional[datetime] = None
     created_at:    datetime
     updated_at:    datetime
-    my_role:       Literal["owner", "editor", "viewer"]
+    my_role:       Literal["owner", "editor", "commenter", "viewer"]
     owner:         CohortOwnerOut
 
     model_config = {"from_attributes": True}

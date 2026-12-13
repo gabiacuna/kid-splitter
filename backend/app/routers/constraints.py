@@ -112,20 +112,8 @@ async def add_unary_constraint(
     return UnaryConstraintOut.model_validate(c)
 
 
-@router.put("/constraints/binary/{constraint_id}", response_model=BinaryConstraintOut)
-async def update_binary_constraint(
-    constraint_id: str,
-    body: BinaryConstraintUpdate,
-    teacher: Teacher = Depends(current_teacher),
-    db: AsyncSession = Depends(get_db),
-):
-    await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
-    c, conflict = await lock_for_write(
-        db, BinaryConstraint, constraint_id, body, changed_fields(body), BinaryConstraintOut
-    )
-    if conflict is not None:
-        return conflict
-
+async def write_binary(db: AsyncSession, c: BinaryConstraint, body: BinaryConstraintUpdate, teacher_id: str) -> None:
+    """Apply a binary update to a locked row. No commit: the caller decides the transaction."""
     # Students are editable too (the editor autosaves every field).
     new_a = body.student_a_id or c.student_a_id
     new_b = body.student_b_id or c.student_b_id
@@ -144,8 +132,43 @@ async def update_binary_constraint(
         c.weight = body.weight
     if body.notes is not None:
         c.notes = body.notes
-    c.updated_by_id = teacher.id
+    c.updated_by_id = teacher_id
 
+
+async def write_unary(db: AsyncSession, c: UnaryConstraint, body: UnaryConstraintUpdate, teacher_id: str) -> None:
+    """Apply a unary update to a locked row. No commit: the caller decides the transaction."""
+    if body.student_id is not None and body.student_id != c.student_id:
+        if not await _student_in_cohort(body.student_id, c.cohort_id, db):
+            raise HTTPException(status_code=422, detail="Student not found in this cohort")
+        c.student_id = body.student_id
+    if body.type is not None:
+        c.type = body.type
+    if body.tag is not None:
+        c.tag = body.tag
+    if body.parameter is not None:
+        c.parameter = body.parameter
+    if body.is_hard is not None:
+        c.is_hard = body.is_hard
+    if body.weight is not None:
+        c.weight = body.weight
+    c.updated_by_id = teacher_id
+
+
+@router.put("/constraints/binary/{constraint_id}", response_model=BinaryConstraintOut)
+async def update_binary_constraint(
+    constraint_id: str,
+    body: BinaryConstraintUpdate,
+    teacher: Teacher = Depends(current_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    await require_access_to(db, BinaryConstraint, constraint_id, teacher, Role.editor)
+    c, conflict = await lock_for_write(
+        db, BinaryConstraint, constraint_id, body, changed_fields(body), BinaryConstraintOut
+    )
+    if conflict is not None:
+        return conflict
+
+    await write_binary(db, c, body, teacher.id)
     await db.commit()
     await db.refresh(c)
     return BinaryConstraintOut.model_validate(c)
@@ -165,22 +188,7 @@ async def update_unary_constraint(
     if conflict is not None:
         return conflict
 
-    if body.student_id is not None and body.student_id != c.student_id:
-        if not await _student_in_cohort(body.student_id, c.cohort_id, db):
-            raise HTTPException(status_code=422, detail="Student not found in this cohort")
-        c.student_id = body.student_id
-    if body.type is not None:
-        c.type = body.type
-    if body.tag is not None:
-        c.tag = body.tag
-    if body.parameter is not None:
-        c.parameter = body.parameter
-    if body.is_hard is not None:
-        c.is_hard = body.is_hard
-    if body.weight is not None:
-        c.weight = body.weight
-    c.updated_by_id = teacher.id
-
+    await write_unary(db, c, body, teacher.id)
     await db.commit()
     await db.refresh(c)
     return UnaryConstraintOut.model_validate(c)

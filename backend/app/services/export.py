@@ -77,8 +77,19 @@ class SharedCohort:
     joined:      str
 
 
+@dataclass
+class MyComment:
+    """One of the teacher's own comments. `on` is the label of what it is about."""
+    cohort:   str
+    on:       str
+    body:     str
+    created:  str
+    resolved: bool
+
+
 GENDER_TEXT = {"boy": "Boy", "girl": "Girl"}
 SHARED_SHEET = "Shared with me"
+MY_COMMENTS_SHEET = "My comments"
 
 
 def build_account_workbook(
@@ -86,6 +97,7 @@ def build_account_workbook(
     exported_at: str,
     cohorts: list[CohortExport],
     shared: list[SharedCohort] | None = None,
+    comments: list[MyComment] | None = None,
 ) -> bytes:
     """Everything a teacher has, for keeping before deleting the account: a summary sheet
     plus one sheet per cohort (students, gender, tags, and the class each latest solution
@@ -104,6 +116,7 @@ def build_account_workbook(
     summary.column_dimensions["A"].width = 32
 
     taken = {"summary"} | ({SHARED_SHEET.lower()} if shared is not None else set())
+    taken |= {MY_COMMENTS_SHEET.lower()} if comments is not None else set()
     for c in cohorts:
         ws = wb.create_sheet(_sheet_title(c.name, taken))
         option_cols = [f"Class — {VARIANT_NAMES.get(label, label)}" for label, _ in c.solutions]
@@ -124,6 +137,16 @@ def build_account_workbook(
         _as_text(ws)
         ws.freeze_panes = "A2"
         for col, width in zip("ABCDE", (28, 8, 32, 12, 14)):
+            ws.column_dimensions[col].width = width
+
+    if comments is not None:
+        ws = wb.create_sheet(MY_COMMENTS_SHEET)
+        _header(ws, ["Cohort", "On", "Comment", "Created", "Resolved"])
+        for m in comments:
+            ws.append([m.cohort, m.on, m.body, m.created, "Yes" if m.resolved else "No"])
+        _as_text(ws)
+        ws.freeze_panes = "A2"
+        for col, width in zip("ABCDE", (28, 32, 60, 18, 10)):
             ws.column_dimensions[col].width = width
 
     buf = BytesIO()

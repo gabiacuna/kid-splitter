@@ -1,6 +1,6 @@
 """Cohort roles and the one place that checks them.
 
-Roles are ordered viewer < editor < owner. A teacher with no CohortMember row for a cohort
+Roles are ordered viewer < commenter < editor < owner. A teacher with no CohortMember row for a cohort
 gets 404 (the cohort is invisible to them); a member below the required role gets 403.
 Resources addressed by their own id (student, constraint, solution) are looked up first and
 inherit their cohort's check, so the same 404/403 rules apply to them.
@@ -23,8 +23,9 @@ from .models.teacher import Teacher
 
 class Role(enum.IntEnum):
     viewer = 1
-    editor = 2
-    owner = 3
+    commenter = 2
+    editor = 3
+    owner = 4
 
     @classmethod
     def parse(cls, value: str) -> "Role":

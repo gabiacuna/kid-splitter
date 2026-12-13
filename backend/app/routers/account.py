@@ -12,6 +12,7 @@ from ..db import get_db
 from ..dependencies import current_teacher
 from ..limiter import limiter
 from ..models.cohort import Cohort
+from ..models.comment import CohortComment
 from ..models.membership import CohortMember
 from ..models.solution import ClassAssignment, Solution
 from ..models.student import Student
@@ -19,8 +20,10 @@ from ..models.teacher import Teacher
 from ..permissions import Role, require_cohort_role
 from ..schemas.account import AccountSummary, ChangePasswordRequest, CohortPlanItem, DeleteAccountRequest, UpdateAccountRequest
 from ..schemas.auth import TeacherOut
+from ..services.comments import load_labels
 from ..services.export import (
-    XLSX_MEDIA_TYPE, CohortExport, SharedCohort, build_account_workbook, content_disposition, safe_filename_stem,
+    XLSX_MEDIA_TYPE, CohortExport, MyComment, SharedCohort, build_account_workbook, content_disposition,
+    safe_filename_stem,
 )
 from ..services.supabase_auth import (
     admin_delete_outcome, login_outcome, metadata_update_outcome, password_update_outcome,
@@ -156,6 +159,39 @@ async def change_password(
 
 
 
+async def _my_comments(db: AsyncSession, teacher: Teacher) -> list[MyComment]:
+    """The teacher's live comments in every cohort, whatever their role there now."""
+    rows = (await db.execute(
+        select(CohortComment, Cohort.name)
+        .join(Cohort, Cohort.id == CohortComment.cohort_id)
+        .where(CohortComment.author_id == teacher.id, CohortComment.deleted_at.is_(None))
+        .order_by(CohortComment.created_at, CohortComment.id)
+    )).all()
+    keys_by_cohort: dict[str, set[tuple[str, str | None]]] = {}
+    for comment, _ in rows:
+        keys_by_cohort.setdefault(comment.cohort_id, set()).add((comment.target_type, comment.target_id))
+    labels: dict[tuple[str, str, str | None], tuple[str | None, bool]] = {}
+    for cohort_id, keys in keys_by_cohort.items():
+        for key, value in (await load_labels(db, cohort_id, keys)).items():
+            labels[(cohort_id, *key)] = value
+
+    out = []
+    for comment, cohort_name in rows:
+        label, deleted = labels.get((comment.cohort_id, comment.target_type, comment.target_id), (None, False))
+        if comment.target_type == "cohort":
+            on = "Whole cohort"
+        else:
+            on = "(deleted)" if deleted or label is None else label
+        out.append(MyComment(
+            cohort=cohort_name,
+            on=on,
+            body=comment.body,
+            created=comment.created_at.strftime("%Y-%m-%d %H:%M") if comment.created_at else "",
+            resolved=comment.resolved_at is not None,
+        ))
+    return out
+
+
 @router.get("/export.xlsx")
 async def export_account(
     cohort_ids: list[str] = Query(default=[], alias="cohort_id"),
@@ -221,8 +257,11 @@ async def export_account(
                      joined=joined.strftime("%Y-%m-%d") if joined else "")
         for name, year, email, role, joined in shared_rows
     ]
+    my_comments = await _my_comments(db, teacher)
     now = datetime.now(timezone.utc)
-    content = build_account_workbook(teacher.school_name, now.strftime("%Y-%m-%d %H:%M UTC"), data, shared)
+    content = build_account_workbook(
+        teacher.school_name, now.strftime("%Y-%m-%d %H:%M UTC"), data, shared, my_comments,
+    )
     stem = safe_filename_stem(f"kid splitter - {teacher.school_name} - {now:%Y-%m-%d}")
     return Response(content=content, media_type=XLSX_MEDIA_TYPE,
                     headers={"Content-Disposition": content_disposition(f"{stem}.xlsx")})

@@ -7,7 +7,7 @@ import uuid
 class CohortMember(Base):
     __tablename__ = "cohort_members"
     __table_args__ = (
-        CheckConstraint("role IN ('owner', 'editor', 'viewer')", name="cohort_member_role_check"),
+        CheckConstraint("role IN ('owner', 'editor', 'commenter', 'viewer')", name="cohort_member_role_check"),
         Index(
             "ux_cohort_members_one_owner",
             "cohort_id",
@@ -26,7 +26,7 @@ class CohortMember(Base):
 class CohortInvite(Base):
     __tablename__ = "cohort_invites"
     __table_args__ = (
-        CheckConstraint("role IN ('editor', 'viewer')", name="cohort_invite_role_check"),
+        CheckConstraint("role IN ('editor', 'commenter', 'viewer')", name="cohort_invite_role_check"),
         Index("ix_cohort_invites_cohort_id", "cohort_id"),
     )
 

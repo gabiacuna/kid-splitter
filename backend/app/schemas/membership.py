@@ -10,14 +10,14 @@ def _normalize_email(value):
 
 NormalizedEmail = Annotated[EmailStr, BeforeValidator(_normalize_email)]
 
-GrantableRole = Literal["editor", "viewer"]
+GrantableRole = Literal["editor", "commenter", "viewer"]
 
 
 class MemberOut(BaseModel):
     teacher_id: str
     email:      str
     school_name: str
-    role:       Literal["owner", "editor", "viewer"]
+    role:       Literal["owner", "editor", "commenter", "viewer"]
     joined_at:  datetime
 
 
@@ -60,4 +60,4 @@ class InvitePreviewOut(BaseModel):
 
 class InviteAcceptOut(BaseModel):
     cohort_id: str
-    role:      Literal["owner", "editor", "viewer"]
+    role:      Literal["owner", "editor", "commenter", "viewer"]
