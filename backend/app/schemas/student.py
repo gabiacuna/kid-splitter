@@ -1,4 +1,4 @@
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Literal, Optional
 from datetime import datetime
 import re
@@ -134,7 +134,7 @@ class ExistingPreferences(BaseModel):
 
 class ImportConfirmRequest(BaseModel):
     students:             list[ImportStudent]
-    existing_preferences: list[ExistingPreferences] = []
+    existing_preferences: list[ExistingPreferences] = Field(default=[], max_length=MAX_IMPORT_ROWS)
 
     @field_validator("students")
     @classmethod
@@ -222,15 +222,15 @@ class ImportPreviewResponse(BaseModel):
 
 class RosterRow(BaseModel):
     row_index:  int
-    first_name: str
-    last_name:  str
+    first_name: str = Field(max_length=300)
+    last_name:  str = Field(max_length=300)
     importable: bool
 
 
 class RematchRequest(BaseModel):
-    name:           str
+    name:           str = Field(max_length=300)
     self_row_index: int
-    rows:           list[RosterRow]
+    rows:           list[RosterRow] = Field(max_length=MAX_IMPORT_ROWS)
 
 
 class ExistingUpdated(BaseModel):

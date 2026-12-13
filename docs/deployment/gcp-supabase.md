@@ -68,8 +68,8 @@ Browser
   - Copy `backend/pyproject.toml` and `backend/uv.lock`, run `uv sync --frozen --no-dev`.
   - Copy `backend/app`, `backend/alembic`, `backend/alembic.ini`, and `--from=frontend-build /app/frontend/dist ./static`.
   - Start command (`CMD`): optionally run `uv run alembic upgrade head` when `RUN_MIGRATIONS=true`, then `exec uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips=*`.
-    - `--proxy-headers` ensures `slowapi` rate-limiting sees the real client IP behind Cloud Run's load balancer.
-    - `--forwarded-allow-ips=*` is safe only because the container is reachable solely through Cloud Run's front end. Keep ingress restricted; do not expose the container directly.
+    - `--proxy-headers --forwarded-allow-ips=*` give the app the original `https` scheme.
+    - Rate limits do **not** use `request.client.host`: with `*`, uvicorn fills it from the *first* `X-Forwarded-For` entry, which the client can forge. `app.limiter.client_ip` uses the last entry instead, the one Cloud Run's front end appended. If a load balancer is ever put in front of Cloud Run, set `TRUSTED_PROXY_HOPS=2`.
 
 ### Running migrations (`RUN_MIGRATIONS`)
 
@@ -96,13 +96,14 @@ Migrations are **opt-in** and off by default. `backend/alembic/env.py` reads `DA
     uv run alembic upgrade head
   ```
   Alternatively, deploy with `RUN_MIGRATIONS=true` and the port-5432 `DATABASE_URL` for that run.
+- Migration `004` turns on Row Level Security (with no policies) and revokes the `anon`/`authenticated` roles' access on every app table, so Supabase's public Data API (REST/GraphQL) can't read or change them. The backend connects as the tables' owner, which RLS doesn't restrict. Afterwards, **Advisors → Security** in the dashboard should show no "RLS disabled" errors for these tables.
 - In **Supabase Dashboard → Authentication → URL Configuration**:
   - Set **Site URL** to `https://kid-splitter.com`.
   - Under **Redirect URLs**, add `<FRONTEND_URL>/reset-password` (the production URL, and `http://localhost:5173/reset-password` for local dev). Without it the password-reset email links to the Site URL instead of the reset page.
 
 ### 2. Cloud Run Service Settings (Always-Free Tier eligible)
 - **Region**: `us-central1` (Iowa) or `us-east1` (South Carolina) — Tier 1 regions required for the Cloud Run Always Free quota.
-- **Ingress**: restricted (not "all traffic" if avoidable). The app trusts `X-Forwarded-For` from any source (see `--forwarded-allow-ips=*` in the `Dockerfile`).
+- **Ingress**: all traffic (a domain mapping needs it). The app takes the client IP from the last `X-Forwarded-For` entry (see `app/limiter.py`).
 - **Scaling**: `min-instances = 0`, `max-instances = 3` (caps spend and protects DB connections).
 - **Resources**: `1` or `2` vCPU, `1 GiB` memory, CPU allocated only during request processing (`--cpu-throttling`).
 - **Health probes**: use `/api/health` for startup and liveness probes. It does not touch the database, so a Supabase hiccup does not restart the container.

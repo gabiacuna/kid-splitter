@@ -20,7 +20,7 @@ ENV STATIC_DIR=/app/static
 # alembic/env.py reads DATABASE_URL. Run migrations against the DIRECT connection (port 5432),
 # not the transaction pooler (port 6543): DDL and migration locking are unreliable through a pooler.
 # A failed migration exits the container non-zero, so the server never starts on a half-migrated schema.
-# --forwarded-allow-ips=* is only safe because the container is reachable solely through Cloud Run's
-# front end (keep ingress restricted to the load balancer / Cloud Run proxy). Cloud Run's proxy IPs
-# are not fixed, so a specific IP list cannot be used. Do not expose this container directly.
+# --proxy-headers/--forwarded-allow-ips=* only give the app the https scheme. Don't use
+# request.client.host as the caller's IP: with `*` uvicorn takes the FIRST X-Forwarded-For entry,
+# which the client can forge. Rate limits use app.limiter.client_ip (the entry Cloud Run appended).
 CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS\" = \"true\" ]; then uv run alembic upgrade head; fi && exec uv run uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers --forwarded-allow-ips=*"]
