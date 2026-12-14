@@ -265,6 +265,29 @@ async def test_put_account_updates_display_name_and_metadata(client_as, make_tea
     assert await _stored_display_name(db, teacher.id) == "Ani"
 
 
+async def test_put_account_with_both_fields_updates_metadata_once(client_as, make_teacher, db, supabase_metadata):
+    """The profile page and the name prompt always send both fields in one body."""
+    teacher = await make_teacher(school="Colegio", display_name="Ana")
+
+    r = await client_as(teacher).put("/api/account", json={"display_name": "Ani", "school_name": "Nuevo"})
+
+    assert r.status_code == 200, r.text
+    assert r.json()["display_name"] == "Ani" and r.json()["school_name"] == "Nuevo"
+    assert supabase_metadata.puts == [{"data": {"school_name": "Nuevo", "display_name": "Ani"}}]
+    assert await _stored_display_name(db, teacher.id) == "Ani"
+
+
+async def test_put_account_with_both_fields_refuses_if_either_is_invalid(client_as, make_teacher, db, supabase_metadata):
+    teacher = await make_teacher(school="Colegio", display_name="Ana")
+
+    r = await client_as(teacher).put("/api/account", json={"display_name": "Ani\nB", "school_name": "Nuevo"})
+    assert r.status_code == 422
+    r = await client_as(teacher).put("/api/account", json={"display_name": "Ani", "school_name": "   "})
+    assert r.status_code == 422
+    assert supabase_metadata.puts == []
+    assert await _stored_display_name(db, teacher.id) == "Ana"
+
+
 async def test_put_account_with_only_school_name_keeps_display_name(client_as, make_teacher, db, supabase_metadata):
     teacher = await make_teacher(school="Colegio", display_name="Ana")
 
@@ -443,4 +466,4 @@ async def test_shared_with_me_sheet_has_owner_name(client_as, make_teacher, make
     assert r.status_code == 200, r.text
     rows = [[c.value for c in row] for row in load_workbook(BytesIO(r.content))["Shared with me"].iter_rows()]
     assert rows[0] == ["Cohort", "Year", "Owner name", "Owner email", "My role", "Joined"]
-    assert rows[1][:4] == ["Shared Cohort", "", "Ana Dueña", "owner@test.cl"]
+    assert rows[1][:4] == ["Shared Cohort", None, "Ana Dueña", "owner@test.cl"]

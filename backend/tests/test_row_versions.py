@@ -146,7 +146,7 @@ async def test_stale_version_same_field_conflicts_and_changes_nothing(db, client
     assert body["conflicting_fields"] == [case.field]
     assert body["current"][case.field] == case.theirs_value
     assert body["current"]["version"] == v + 1
-    assert body["current"]["updated_by"] == {"teacher_id": world.editor.id, "email": world.editor.email}
+    assert body["current"]["updated_by"] == {"teacher_id": world.editor.id, "email": world.editor.email, "display_name": None}
 
     row = await _row(db, case.table, case.id)
     assert row[case.field] == case.theirs_value
@@ -242,7 +242,7 @@ async def test_create_student_sets_version_and_updated_by(client_as, world):
 
     assert r.status_code == 201, r.text
     assert r.json()["version"] == 1
-    assert r.json()["updated_by"] == {"teacher_id": world.owner.id, "email": world.owner.email}
+    assert r.json()["updated_by"] == {"teacher_id": world.owner.id, "email": world.owner.email, "display_name": None}
 
     listed = await client_as(world.owner).get(f"/api/cohorts/{world.cohort.id}/students")
     caro = next(s for s in listed.json() if s["first_name"] == "Caro")
@@ -269,7 +269,7 @@ async def test_create_constraints_set_updated_by(db, client_as, world):
     new_ids = {binary.json()["id"], unary.json()["id"]}
     created = [c for c in listed["binary"] + listed["unary"] if c["id"] in new_ids]
     assert len(created) == 2
-    assert all(c["updated_by"] == {"teacher_id": world.owner.id, "email": world.owner.email} for c in created)
+    assert all(c["updated_by"] == {"teacher_id": world.owner.id, "email": world.owner.email, "display_name": None} for c in created)
 
 
 async def test_csv_import_confirm_sets_updated_by(db, client_as, world):
@@ -287,9 +287,9 @@ async def test_csv_import_confirm_sets_updated_by(db, client_as, world):
 
 async def test_migration_existing_rows_get_version_one(db, migrated_db_url, make_teacher):
     # Start from 005 (no version columns), insert rows the old way, then migrate forward.
+    teacher = await make_teacher()  # before the downgrade: the ORM expects the current columns
     _alembic(migrated_db_url, "downgrade", "005")
     try:
-        teacher = await make_teacher()
         await db.execute(text(
             "INSERT INTO cohorts (id, teacher_id, name, num_classes) VALUES ('mc1', :t, 'Uno', 2)"
         ), {"t": teacher.id})

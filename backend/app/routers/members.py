@@ -17,6 +17,7 @@ def _member_out(member: CohortMember, teacher: Teacher) -> MemberOut:
     return MemberOut(
         teacher_id=teacher.id,
         email=teacher.email,
+        display_name=teacher.display_name,
         school_name=teacher.school_name,
         role=member.role,
         joined_at=member.created_at,

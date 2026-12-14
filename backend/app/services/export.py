@@ -75,6 +75,7 @@ class SharedCohort:
     owner_email: str
     role:        str
     joined:      str
+    owner_display_name: str | None = None
 
 
 @dataclass
@@ -131,12 +132,12 @@ def build_account_workbook(
 
     if shared is not None:
         ws = wb.create_sheet(SHARED_SHEET)
-        _header(ws, ["Cohort", "Year", "Owner email", "My role", "Joined"])
+        _header(ws, ["Cohort", "Year", "Owner name", "Owner email", "My role", "Joined"])
         for s in shared:
-            ws.append([s.name, s.year or "", s.owner_email, s.role, s.joined])
+            ws.append([s.name, s.year or "", s.owner_display_name or "", s.owner_email, s.role, s.joined])
         _as_text(ws)
         ws.freeze_panes = "A2"
-        for col, width in zip("ABCDE", (28, 8, 32, 12, 14)):
+        for col, width in zip("ABCDEF", (28, 8, 20, 32, 12, 14)):
             ws.column_dimensions[col].width = width
 
     if comments is not None:

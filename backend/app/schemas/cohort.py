@@ -68,8 +68,9 @@ class CohortUpdate(BaseModel):
 
 
 class CohortOwnerOut(BaseModel):
-    email:       str
-    school_name: str
+    email:        str
+    display_name: str | None = None
+    school_name:  str
 
 
 class CohortOut(BaseModel):

@@ -46,6 +46,7 @@ class _CohortPlan:
     cohort: Cohort
     heir_id: str | None     # who inherits the cohort; None means it is deleted
     heir_email: str | None
+    heir_display_name: str | None
 
 
 async def _cohort_plan(db: AsyncSession, teacher: Teacher) -> list[_CohortPlan]:
@@ -58,15 +59,15 @@ async def _cohort_plan(db: AsyncSession, teacher: Teacher) -> list[_CohortPlan]:
     if not owned:
         return []
     editors = (await db.execute(
-        select(CohortMember.cohort_id, CohortMember.teacher_id, Teacher.email)
+        select(CohortMember.cohort_id, CohortMember.teacher_id, Teacher.email, Teacher.display_name)
         .join(Teacher, Teacher.id == CohortMember.teacher_id)
         .where(CohortMember.cohort_id.in_([c.id for c in owned]), CohortMember.role == Role.editor.name)
         .order_by(CohortMember.created_at, CohortMember.teacher_id)
     )).all()
-    heirs: dict[str, tuple[str, str]] = {}
-    for cohort_id, teacher_id, email in editors:
-        heirs.setdefault(cohort_id, (teacher_id, email))
-    return [_CohortPlan(c, *heirs.get(c.id, (None, None))) for c in owned]
+    heirs: dict[str, tuple[str, str, str | None]] = {}
+    for cohort_id, teacher_id, email, display_name in editors:
+        heirs.setdefault(cohort_id, (teacher_id, email, display_name))
+    return [_CohortPlan(c, *heirs.get(c.id, (None, None, None))) for c in owned]
 
 
 @router.get("/summary", response_model=AccountSummary)
@@ -92,6 +93,7 @@ async def summary(teacher: Teacher = Depends(current_teacher), db: AsyncSession 
                 name=p.cohort.name,
                 outcome="transfer" if p.heir_id else "delete",
                 transfer_to_email=p.heir_email,
+                transfer_to_display_name=p.heir_display_name,
             )
             for p in plan
         ],
@@ -107,15 +109,21 @@ async def update_account(
     db: AsyncSession = Depends(get_db),
 ):
     # Supabase metadata first: login recreates a missing local profile from it, so it
-    # must never hold an older school name than the local row.
+    # must never hold an older name than the local row.
+    changes = {}
+    if body.school_name is not None:
+        changes["school_name"] = body.school_name
+    if body.display_name is not None:
+        changes["display_name"] = body.display_name
     async with httpx.AsyncClient() as client:
         resp = await client.put(
             f"{SUPABASE_URL}/auth/v1/user",
-            json={"data": {"school_name": body.school_name}},
+            json={"data": changes},
             headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {access_token}"},
         )
     metadata_update_outcome(resp.status_code, {})
-    teacher.school_name = body.school_name
+    for field, value in changes.items():
+        setattr(teacher, field, value)
     await db.commit()
     await db.refresh(teacher)
     return TeacherOut.model_validate(teacher)
@@ -247,16 +255,16 @@ async def export_account(
         for c in cohorts
     ]
     shared_rows = (await db.execute(
-        select(Cohort.name, Cohort.year, Teacher.email, CohortMember.role, CohortMember.created_at)
+        select(Cohort.name, Cohort.year, Teacher.email, Teacher.display_name, CohortMember.role, CohortMember.created_at)
         .join(CohortMember, CohortMember.cohort_id == Cohort.id)
         .join(Teacher, Teacher.id == Cohort.teacher_id)
         .where(CohortMember.teacher_id == teacher.id, CohortMember.role != Role.owner.name)
         .order_by(CohortMember.created_at, Cohort.id)
     )).all()
     shared = [
-        SharedCohort(name=name, year=year, owner_email=email, role=role,
+        SharedCohort(name=name, year=year, owner_email=email, owner_display_name=display_name, role=role,
                      joined=joined.strftime("%Y-%m-%d") if joined else "")
-        for name, year, email, role, joined in shared_rows
+        for name, year, email, display_name, role, joined in shared_rows
     ]
     my_comments = await _my_comments(db, teacher)
     now = datetime.now(timezone.utc)

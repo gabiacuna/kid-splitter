@@ -39,6 +39,7 @@ async def _cohort_out(db: AsyncSession, access: CohortAccess) -> CohortOut:
         access.role.name,
         owner.email,
         owner.school_name,
+        owner.display_name,
     )
 
 
@@ -49,6 +50,7 @@ def _build_out(
     my_role: str,
     owner_email: str,
     owner_school: str,
+    owner_display_name: str | None,
 ) -> CohortOut:
     return CohortOut(
         id=cohort.id,
@@ -61,7 +63,7 @@ def _build_out(
         created_at=cohort.created_at,
         updated_at=cohort.updated_at,
         my_role=my_role,
-        owner=CohortOwnerOut(email=owner_email, school_name=owner_school),
+        owner=CohortOwnerOut(email=owner_email, display_name=owner_display_name, school_name=owner_school),
     )
 
 
@@ -80,15 +82,15 @@ async def list_cohorts(
     )
     owner = aliased(Teacher)
     stmt = (
-        select(Cohort, CohortMember.role, owner.email, owner.school_name, student_count, last_solve_at)
+        select(Cohort, CohortMember.role, owner.email, owner.school_name, owner.display_name, student_count, last_solve_at)
         .join(CohortMember, and_(CohortMember.cohort_id == Cohort.id, CohortMember.teacher_id == teacher.id))
         .join(owner, owner.id == Cohort.teacher_id)
         .order_by(Cohort.created_at.desc())
     )
     rows = (await db.execute(stmt)).all()
     cohorts = [
-        _build_out(c, cnt, last, role, owner_email, owner_school)
-        for c, role, owner_email, owner_school, cnt, last in rows
+        _build_out(c, cnt, last, role, owner_email, owner_school, owner_display_name)
+        for c, role, owner_email, owner_school, owner_display_name, cnt, last in rows
     ]
     return CohortListOut(cohorts=cohorts)
 
@@ -117,7 +119,7 @@ async def create_cohort(
     )
     await db.commit()
     await db.refresh(cohort)
-    return _build_out(cohort, 0, None, "owner", teacher.email, teacher.school_name)
+    return _build_out(cohort, 0, None, "owner", teacher.email, teacher.school_name, teacher.display_name)
 
 
 @router.get("/{cohort_id}", response_model=CohortOut)

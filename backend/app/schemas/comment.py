@@ -61,8 +61,9 @@ class CommentPatch(BaseModel):
 
 
 class PersonOut(BaseModel):
-    teacher_id: str
-    email:      str
+    teacher_id:   str
+    email:        str
+    display_name: str | None = None
 
 
 class CommentOut(BaseModel):

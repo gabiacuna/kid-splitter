@@ -91,6 +91,8 @@ async def supabase_stub(db, migrated_db_url):
         for role in created_roles:
             await db.execute(text(f"DROP ROLE IF EXISTS {role}"))
         await db.commit()
+        # Later tests expect the current schema; the downgrade above must not leak out.
+        _alembic(migrated_db_url, "upgrade", "head")
 
 
 async def test_the_policies_and_helper_function_are_installed(db, supabase_stub):

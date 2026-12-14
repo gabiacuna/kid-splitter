@@ -31,4 +31,4 @@ class Versioned:
         teacher = self.updated_by_teacher
         if teacher is None:
             return None
-        return {"teacher_id": teacher.id, "email": teacher.email}
+        return {"teacher_id": teacher.id, "email": teacher.email, "display_name": teacher.display_name}

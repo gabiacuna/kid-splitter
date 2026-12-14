@@ -1,3 +1,4 @@
+import unicodedata
 from typing import Annotated, Optional
 
 from pydantic import AfterValidator, BaseModel, EmailStr, field_validator
@@ -5,11 +6,28 @@ from pydantic import AfterValidator, BaseModel, EmailStr, field_validator
 # Supabase stores emails lowercased; the local profile must use the same key.
 Email = Annotated[EmailStr, AfterValidator(lambda v: v.lower())]
 
+DISPLAY_NAME_MAX = 40
+
+
+def clean_display_name(v: str) -> str:
+    """A teacher's name tag: stripped, 1-40 characters, plain text. Control and format
+    characters (line breaks, tabs, bidi overrides) are refused, so a name can't break a
+    line or reorder the text around it."""
+    v = v.strip()
+    if not v:
+        raise ValueError("display_name is required")
+    if len(v) > DISPLAY_NAME_MAX:
+        raise ValueError(f"display_name must be at most {DISPLAY_NAME_MAX} characters")
+    if any(unicodedata.category(ch).startswith("C") or unicodedata.category(ch) in ("Zl", "Zp") for ch in v):
+        raise ValueError("display_name must be plain text")
+    return v
+
 
 class RegisterRequest(BaseModel):
-    email:       Email
-    password:    str
-    school_name: str
+    email:        Email
+    password:     str
+    school_name:  str
+    display_name: str
 
     @field_validator("password")
     @classmethod
@@ -29,6 +47,11 @@ class RegisterRequest(BaseModel):
         if len(v) > 200:
             raise ValueError("school_name too long")
         return v
+
+    @field_validator("display_name")
+    @classmethod
+    def display_name_clean(cls, v: str) -> str:
+        return clean_display_name(v)
 
 
 class ResendRequest(BaseModel):
@@ -73,9 +96,10 @@ class LoginRequest(BaseModel):
 
 
 class TeacherOut(BaseModel):
-    id:          str
-    email:       str
-    school_name: str
+    id:           str
+    email:        str
+    school_name:  str
+    display_name: str | None = None
 
     model_config = {"from_attributes": True}
 

@@ -125,7 +125,7 @@ async def load_view(db: AsyncSession, cohort_id: str, comments: list[CohortComme
     people: dict[str, PersonOut] = {}
     if teacher_ids:
         people = {
-            t.id: PersonOut(teacher_id=t.id, email=t.email)
+            t.id: PersonOut(teacher_id=t.id, email=t.email, display_name=t.display_name)
             for t in (await db.execute(select(Teacher).where(Teacher.id.in_(teacher_ids)))).scalars()
         }
 

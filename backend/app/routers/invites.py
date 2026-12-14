@@ -215,6 +215,7 @@ async def preview_invite(
         cohort_name=cohort.name,
         cohort_year=cohort.year,
         inviter_email=inviter.email if inviter else None,
+        inviter_display_name=inviter.display_name if inviter else None,
         inviter_school=inviter.school_name if inviter else None,
         role=invite.role,
         email_hint=_email_hint(invite.email),

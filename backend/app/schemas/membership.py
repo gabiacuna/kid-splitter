@@ -14,9 +14,10 @@ GrantableRole = Literal["editor", "commenter", "viewer"]
 
 
 class MemberOut(BaseModel):
-    teacher_id: str
-    email:      str
-    school_name: str
+    teacher_id:   str
+    email:        str
+    display_name: str | None = None
+    school_name:  str
     role:       Literal["owner", "editor", "commenter", "viewer"]
     joined_at:  datetime
 
@@ -51,6 +52,7 @@ class InvitePreviewOut(BaseModel):
     cohort_name:   str
     cohort_year:   int | None
     inviter_email: str | None
+    inviter_display_name: str | None = None
     inviter_school: str | None
     role:          GrantableRole
     email_hint:    str

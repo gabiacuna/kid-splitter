@@ -11,7 +11,7 @@ from ..limiter import client_ip, limiter
 from ..models.teacher import Teacher
 from ..schemas.auth import (
     RegisterRequest, LoginRequest, ResendRequest, AuthResponse, RegisterResponse, TeacherOut,
-    ForgotPasswordRequest, RealtimeTokenOut, ResetPasswordRequest,
+    ForgotPasswordRequest, RealtimeTokenOut, ResetPasswordRequest, clean_display_name,
 )
 from ..services import login_throttle
 from ..services.supabase_auth import (
@@ -49,12 +49,26 @@ def _set_auth_cookies(response: Response, session: Session) -> None:
     response.set_cookie("refresh_token", session.refresh_token, max_age=604800, **_COOKIE_OPTS)
 
 
-async def get_or_create_teacher(db: AsyncSession, email: str, school_name: str) -> Teacher:
+def _metadata_display_name(metadata: dict) -> str | None:
+    """The display name stored in Supabase metadata, if it is a valid one. Anything else
+    (missing, blank, or from before display names) gives None."""
+    value = metadata.get("display_name")
+    if not isinstance(value, str):
+        return None
+    try:
+        return clean_display_name(value)
+    except ValueError:
+        return None
+
+
+async def get_or_create_teacher(
+    db: AsyncSession, email: str, school_name: str, display_name: str | None = None,
+) -> Teacher:
     """The local profile for a Supabase account, created on first use. Matched without
     case so profiles saved before emails were lowercased still resolve."""
     teacher = await db.scalar(select(Teacher).where(func.lower(Teacher.email) == email.lower()))
     if not teacher:
-        teacher = Teacher(email=email.lower(), school_name=school_name)
+        teacher = Teacher(email=email.lower(), school_name=school_name, display_name=display_name)
         db.add(teacher)
         await db.commit()
         await db.refresh(teacher)
@@ -70,13 +84,14 @@ async def register(request: Request, body: RegisterRequest, response: Response, 
     # profile is created now only if the account is usable now, else at first login.
     status, data = await _supabase_post(
         "/auth/v1/signup",
-        {"email": body.email, "password": body.password, "data": {"school_name": body.school_name}},
+        {"email": body.email, "password": body.password,
+         "data": {"school_name": body.school_name, "display_name": body.display_name}},
     )
     session = signup_outcome(status, data)
     if not session:
         return RegisterResponse(needs_confirmation=True)
 
-    teacher = await get_or_create_teacher(db, body.email, body.school_name)
+    teacher = await get_or_create_teacher(db, body.email, body.school_name, body.display_name)
     _set_auth_cookies(response, session)
     return RegisterResponse(teacher=TeacherOut.model_validate(teacher), needs_confirmation=False)
 
@@ -99,9 +114,10 @@ async def login(request: Request, body: LoginRequest, response: Response, db: As
 
     # The profile may not exist yet (first login after confirming the email, or the local
     # DB was recreated): Supabase vouched for this person, so create it from the school
-    # name stored at sign-up.
-    school = (user.get("user_metadata") or {}).get("school_name") or ""
-    teacher = await get_or_create_teacher(db, body.email, school)
+    # name and display name stored at sign-up.
+    metadata = user.get("user_metadata") or {}
+    school = metadata.get("school_name") or ""
+    teacher = await get_or_create_teacher(db, body.email, school, _metadata_display_name(metadata))
 
     _set_auth_cookies(response, session)
     return AuthResponse(teacher=TeacherOut.model_validate(teacher))
