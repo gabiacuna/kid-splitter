@@ -2,6 +2,21 @@
 
 Things to do later that aren't planned features yet. Newest first.
 
+- [ ] **Version history for cohorts, in its own PR** (added 2026-12-13).
+  Board 4 ("Historial de versiones") of the "Kid Splitter – collaboration options" design, and
+  phases 4 and 6 of `docs/design-implementation/12-collaborative-cohorts.md`: an activity log
+  (`cohort_events`, written in the same transaction as each change, with autosave edits merged)
+  with a History panel and undo of a single change, then whole-cohort snapshots (on "Save
+  version" and on every solve, linked from `solutions.version_id`) that can be compared and
+  restored. Decide first: who can restore (any editor or only the owner), how long history is
+  kept, and whether a deleted student's name stays in old entries.
+
+- [ ] **Shrink the frontend bundle** (added 2026-12-13).
+  `npm run build` warns that the main chunk is over 500 kB (about 590 kB after shared cohorts;
+  578 kB before). React Flow and supabase-js are already lazy-loaded. Split the remaining heavy
+  routes (solutions, profile, the rules editor) with `React.lazy`, check what else is large with
+  a bundle visualiser, and only then decide whether to raise `chunkSizeWarningLimit`.
+
 - [ ] **Audit what the Realtime access token exposes** (added 2026-12-13).
   Live collaboration (presence, live updates) needs the Supabase access token in the browser:
   `GET /api/auth/realtime-token` hands it to `supabase.realtime.setAuth()`. That weakens the
