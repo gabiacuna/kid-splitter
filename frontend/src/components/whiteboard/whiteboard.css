@@ -58,6 +58,9 @@
 .wb-board .wb-rule.is-hard:hover .react-flow__edge-path { stroke-width: 6; }
 .wb-board .wb-rule.is-open .react-flow__edge-path { stroke-width: 5; }
 .wb-board:not(.is-readonly) .react-flow__edge { cursor: pointer; }
+.wb-board .wb-rule.is-dim .react-flow__edge-path { opacity: 0.12; }
+.wb-board .wb-rule .react-flow__edge-path { transition: stroke-width 0.12s, opacity 0.15s; }
+@media (prefers-reduced-motion: reduce) { .wb-board .wb-rule .react-flow__edge-path { transition: none; } }
 
 /* Cards: light, calm, always readable. */
 .wb-student {

@@ -122,8 +122,17 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
   })), [students, positions, canEdit, names, connected, picked, inRule, recentlyAdded]);
 
   const openRuleId = popover?.kind === 'rule' ? popover.ruleId : null;
+  // With a student selected (or a pair/rule open), only the lines that touch it stay strong;
+  // the rest fade so a dense board stays readable.
+  const pairOpen = popover?.kind === 'pair' ? popover : null;
   const edges = useMemo<Edge[]>(() => {
     const present = new Set(ids);
+    const focused = (b: BinaryConstraint) => {
+      if (openRuleId) return b.id === openRuleId;
+      if (picked) return b.student_a_id === picked || b.student_b_id === picked;
+      if (pairOpen) return [b.student_a_id, b.student_b_id].some((s) => s === pairOpen.a || s === pairOpen.b);
+      return true;
+    };
     return binary
       .filter((b) => present.has(b.student_a_id) && present.has(b.student_b_id))
       .map((b) => {
@@ -137,10 +146,10 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
           selectable: false,
           interactionWidth: 22,
           ariaLabel: `${fullName(b.student_a_id)}, ${fullName(b.student_b_id)}: ${together ? t('together') : t('apart')}`,
-          className: `wb-rule ${together ? 'is-together' : 'is-apart'}${b.is_hard ? ' is-hard' : ''}${b.id === openRuleId ? ' is-open' : ''}`,
+          className: `wb-rule ${together ? 'is-together' : 'is-apart'}${b.is_hard ? ' is-hard' : ''}${b.id === openRuleId ? ' is-open' : ''}${focused(b) ? '' : ' is-dim'}`,
         };
       });
-  }, [binary, ids, t, fullName, openRuleId]);
+  }, [binary, ids, t, fullName, openRuleId, picked, pairOpen]);
 
   // Live cursors from the other teachers (5 s without a move and they fade out).
   const [cursors, setCursors] = useState<Record<string, { x: number; y: number; at: number }>>({});
