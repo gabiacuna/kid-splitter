@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Background, ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow,
-  type Edge, type EdgeMouseHandler, type NodeTypes, type OnNodeDrag,
+  Background, MiniMap, ReactFlow, ReactFlowProvider, ViewportPortal, useReactFlow,
+  type Edge, type EdgeMouseHandler, type NodeMouseHandler, type NodeTypes, type OnNodeDrag,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import './whiteboard.css';
 import api from '../../lib/api';
 import type { BinaryConstraint, Student } from '../../lib/types';
 import { shortNames } from '../../lib/roster';
@@ -17,15 +18,22 @@ import RulePopover from './RulePopover';
 import { CARD_H, CARD_W, defaultPositions, loadPositions, savePositions, type Pos } from './layout';
 
 /*
- * The whiteboard (design board 2B): students as cards, rules as lines. Drag a card onto another to
- * create a "together" rule; click a line to change or delete it. Same rules list as the Lista view.
- * Everyone's cards and rules update live; pointers are shared as cursors (see useCohortChannel).
+ * The whiteboard (design board 2B): students as cards, rules as lines. Click a student, then a
+ * second one, and choose "together" or "apart". Click a line to change or delete its rule.
+ * Dragging a card only moves it. Same rules list as the Lista view; everyone's changes are live.
+ *
+ * Two things kept the old board from behaving: nodes were rebuilt without their measured size on
+ * every drag step (React Flow then hides a node until it measures it again, so every name vanished
+ * while a card moved), and cards without a saved position were re-laid-out whenever the rules
+ * changed. Cards now carry a fixed width/height, and a card's first position is remembered.
  */
 
 const nodeTypes: NodeTypes = { student: StudentNode };
 const CURSOR_SEND_MS = 50;      // ~20 per second
 const CURSOR_STALE_MS = 5_000;
 const DEFAULT_WEIGHT = 5;
+const MINIMAP_FROM = 40;        // only big cohorts get a minimap
+const DRAG_THRESHOLD = 5;       // px: a click with a little wobble is still a click
 
 interface Props {
   cohortId: string;
@@ -34,20 +42,10 @@ interface Props {
   canEdit: boolean;
 }
 
-interface PopoverState { ruleId: string; x: number; y: number }
-
-/** Which card the dragged one was dropped on, if any (centre of the dragged card inside another card). */
-function dropTarget(dragged: Pos, id: string, positions: Record<string, Pos>, ids: string[]): string | null {
-  const cx = dragged.x + CARD_W / 2;
-  const cy = dragged.y + CARD_H / 2;
-  for (const other of ids) {
-    if (other === id) continue;
-    const p = positions[other];
-    if (!p) continue;
-    if (cx >= p.x && cx <= p.x + CARD_W && cy >= p.y && cy <= p.y + CARD_H) return other;
-  }
-  return null;
-}
+/** `pair` = choosing the type for a new rule; `rule` = editing an existing one. */
+type PopoverState =
+  | { kind: 'pair'; a: string; b: string; x: number; y: number }
+  | { kind: 'rule'; ruleId: string; x: number; y: number };
 
 function Board({ cohortId, students, binary, canEdit }: Props) {
   const t = useT();
@@ -60,28 +58,69 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
     const s = students.find((x) => x.id === id);
     return s ? `${s.first_name} ${s.last_name}` : '?';
   }, [students]);
+  const ids = useMemo(() => students.map((s) => s.id), [students]);
 
-  // Positions: remembered per cohort in this browser; `drag` holds cards mid-drag.
+  // Positions: remembered per cohort in this browser; `drag` holds the card being moved. A card's
+  // first (default) position is kept, so adding or removing rules never makes cards jump.
   const [saved, setSaved] = useState<Record<string, Pos>>(() => loadPositions(cohortId));
   const [drag, setDrag] = useState<Record<string, Pos>>({});
+  const [base, setBase] = useState<Record<string, Pos>>(() => defaultPositions(students, binary));
+  if (students.some((s) => !base[s.id])) {
+    // New students (added while the board is open) go in a fresh row under everything else.
+    const next = { ...base };
+    let row = Math.max(0, ...Object.values(base).map((p) => p.y)) + 92;
+    let col = 0;
+    for (const s of students) {
+      if (next[s.id]) continue;
+      next[s.id] = { x: col * 210, y: row };
+      col += 1;
+      if (col >= 4) { col = 0; row += 92; }
+    }
+    setBase(next);
+  }
+  const positions = useMemo(() => ({ ...base, ...saved, ...drag }), [base, saved, drag]);
+
+  const [picked, setPicked] = useState<string | null>(null);
   const [popover, setPopover] = useState<PopoverState | null>(null);
-  const defaults = useMemo(() => defaultPositions(students, binary), [students, binary]);
-  const positions = useMemo(() => ({ ...defaults, ...saved, ...drag }), [defaults, saved, drag]);
-  const ids = useMemo(() => students.map((s) => s.id), [students]);
+  const [created, setCreated] = useState<BinaryConstraint | null>(null);
+
+  const connected = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of binary) { set.add(b.student_a_id); set.add(b.student_b_id); }
+    return set;
+  }, [binary]);
+
+  const openRule = popover?.kind === 'rule'
+    ? (binary.find((b) => b.id === popover.ruleId) ?? (created?.id === popover.ruleId ? created : undefined))
+    : undefined;
+  const inRule = useMemo(() => {
+    if (popover?.kind === 'pair') return new Set([popover.a, popover.b]);
+    if (openRule) return new Set([openRule.student_a_id, openRule.student_b_id]);
+    return new Set<string>();
+  }, [popover, openRule]);
 
   const nodes = useMemo<StudentFlowNode[]>(() => students.map((s) => ({
     id: s.id,
     type: 'student',
     position: positions[s.id] ?? { x: 0, y: 0 },
+    // An explicit size means React Flow never has to hide a card while it measures it.
+    width: CARD_W,
+    height: CARD_H,
+    measured: { width: CARD_W, height: CARD_H },
     draggable: canEdit,
     selectable: false,
+    focusable: false,
     data: {
       label: names.get(s.id) ?? s.first_name,
-      tag: s.tags[0],
+      fullName: `${s.first_name} ${s.last_name}`,
+      muted: !connected.has(s.id) && picked !== s.id,
+      picked: picked === s.id,
+      inRule: inRule.has(s.id),
       isNew: recentlyAdded.has(`student:${s.id}`),
     },
-  })), [students, positions, canEdit, names, recentlyAdded]);
+  })), [students, positions, canEdit, names, connected, picked, inRule, recentlyAdded]);
 
+  const openRuleId = popover?.kind === 'rule' ? popover.ruleId : null;
   const edges = useMemo<Edge[]>(() => {
     const present = new Set(ids);
     return binary
@@ -93,14 +132,14 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
           source: b.student_a_id,
           target: b.student_b_id,
           type: 'straight',
-          label: together ? t('together') : t('apart'),
-          className: `board-rule ${together ? 'is-together' : 'is-apart'}${b.is_hard ? ' is-hard' : ''}`,
-          interactionWidth: 24,
-          labelStyle: { fill: together ? 'var(--board-together)' : 'var(--board-apart)', fontWeight: 600 },
-          labelBgStyle: { fill: 'var(--card)' },
+          focusable: false,
+          selectable: false,
+          interactionWidth: 22,
+          ariaLabel: `${fullName(b.student_a_id)}, ${fullName(b.student_b_id)}: ${together ? t('together') : t('apart')}`,
+          className: `wb-rule ${together ? 'is-together' : 'is-apart'}${b.is_hard ? ' is-hard' : ''}${b.id === openRuleId ? ' is-open' : ''}`,
         };
       });
-  }, [binary, ids, t]);
+  }, [binary, ids, t, fullName, openRuleId]);
 
   // Live cursors from the other teachers (5 s without a move and they fade out).
   const [cursors, setCursors] = useState<Record<string, { x: number; y: number; at: number }>>({});
@@ -140,66 +179,91 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
     }
   }
 
-  // Mid-drag positions: the card follows the pointer, and the layout is saved on drop.
+  // Dragging only moves a card: it follows the pointer, and the layout is saved on drop.
   const onNodeDrag: OnNodeDrag<StudentFlowNode> = useCallback((_event, node) => {
     setDrag((prev) => ({ ...prev, [node.id]: { x: node.position.x, y: node.position.y } }));
   }, []);
 
-  const onNodeDragStop: OnNodeDrag<StudentFlowNode> = (event, node) => {
+  const onNodeDragStop: OnNodeDrag<StudentFlowNode> = (_event, node) => {
     const at = { x: node.position.x, y: node.position.y };
     setDrag((prev) => { const next = { ...prev }; delete next[node.id]; return next; });
-    const target = dropTarget(at, node.id, positions, ids);
-    if (target) {
-      // Dropped on another card: that makes a rule, and the card goes back to where it was.
-      void createTogether(node.id, target, event);
-      return;
-    }
     const next = { ...saved, [node.id]: at };
     setSaved(next);
     savePositions(cohortId, Object.fromEntries(ids.filter((id) => next[id]).map((id) => [id, next[id]])));
   };
 
-  async function createTogether(a: string, b: string, event: MouseEvent | TouchEvent) {
+  const closePopover = useCallback(() => { setPopover(null); setPicked(null); }, []);
+
+  // Esc drops a half-made choice (the popover handles its own Esc).
+  useEffect(() => {
+    if (!picked || popover) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicked(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [picked, popover]);
+
+  // Click one student, then another: ask what kind of rule. A pair that already has a rule opens it.
+  const onNodeClick: NodeMouseHandler = (event, node) => {
+    if (!canEdit) return;
+    if (!picked || picked === node.id) {
+      setPicked(picked === node.id ? null : node.id);
+      return;
+    }
+    const existing = binary.find((b) =>
+      (b.student_a_id === picked && b.student_b_id === node.id) || (b.student_a_id === node.id && b.student_b_id === picked));
+    const at = { x: event.clientX, y: event.clientY };
+    setPopover(existing ? { kind: 'rule', ruleId: existing.id, ...at } : { kind: 'pair', a: picked, b: node.id, ...at });
+    setPicked(null);
+  };
+
+  const onEdgeClick: EdgeMouseHandler = (event, edge) => {
+    if (!canEdit) return;
+    setPicked(null);
+    setPopover({ kind: 'rule', ruleId: edge.id, x: event.clientX, y: event.clientY });
+  };
+
+  async function createRule(type: BinaryConstraint['type']) {
+    if (popover?.kind !== 'pair') return;
+    const { a, b, x, y } = popover;
     try {
       const res = await api.post<BinaryConstraint>(`/cohorts/${cohortId}/constraints/binary`, {
-        student_a_id: a, student_b_id: b, type: 'together', is_hard: false, weight: DEFAULT_WEIGHT,
+        student_a_id: a, student_b_id: b, type, is_hard: false, weight: DEFAULT_WEIGHT,
       });
+      setCreated(res.data);
       qc.invalidateQueries({ queryKey: ['constraints', cohortId] });
       qc.invalidateQueries({ queryKey: validationKey(cohortId) });
-      const at = 'clientX' in event ? { x: event.clientX, y: event.clientY } : { x: 160, y: 160 };
-      setPopover({ ruleId: res.data.id, x: at.x, y: at.y });
+      // The same popover now lets them make it required or set its weight.
+      setPopover({ kind: 'rule', ruleId: res.data.id, x, y });
     } catch {
       showToast(t('Couldn’t create the rule. Try again.'), 'error');
     }
   }
 
-  const onEdgeClick: EdgeMouseHandler = useCallback((event, edge) => {
-    if (!canEdit) return;
-    setPopover({ ruleId: edge.id, x: event.clientX, y: event.clientY });
-  }, [canEdit]);
-
-  const openRule = popover ? binary.find((b) => b.id === popover.ruleId) : undefined;
-  const closePopover = useCallback(() => setPopover(null), []);
-
   if (students.length === 0) {
-    return <p className="board-empty">{t('Add students to see them here.')}</p>;
+    return <p className="wb-empty">{t('Add students to see them here.')}</p>;
   }
 
+  const pickedName = picked ? (names.get(picked) ?? fullName(picked)) : '';
+
   return (
-    <div className="board-wrap">
-      <div className="board-legend">
-        <span><b className="legend-together">{t('Green line')}</b> = {t('together')}</span>
-        <span><b className="legend-apart">{t('red dashed line')}</b> = {t('apart')}</span>
-        <span>{t('thicker = required')}</span>
+    <div className="wb">
+      <div className="wb-top">
+        <p className="wb-hint" aria-live="polite">
+          {!canEdit && t('View only: you can see the board, but not change the rules.')}
+          {canEdit && picked && (<><b className="wb-chip">{pickedName}</b> {t('Now choose another student')}</>)}
+          {canEdit && !picked && t('Click a student to give them a rule. Click a line to change it.')}
+          {canEdit && <span className="sr-only"> {t('Keyboard users: use the list view.')}</span>}
+        </p>
+        <p className="wb-legend" aria-hidden="true">
+          <span><i className="wb-key is-together" />{t('together')}</span>
+          <span><i className="wb-key is-apart" />{t('apart')}</span>
+          <span><i className="wb-key is-hard" />{t('required')}</span>
+        </p>
       </div>
-      <p className="board-help">
-        {canEdit
-          ? t('Drag a student onto another to create a rule. Click a line to change or delete it. Everyone’s changes appear instantly and save to the same rules list. Keyboard users: use the list view.')
-          : t('View only: you can see the board, but not change the rules.')}
-      </p>
       <div
-        className="board"
+        className={`wb-board${canEdit ? '' : ' is-readonly'}${picked ? ' is-picking' : ''}`}
         role="region"
+        tabIndex={-1}
         aria-label={t('Whiteboard: students and their rules')}
         onPointerMove={onPointerMove}
       >
@@ -209,38 +273,68 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
           nodeTypes={nodeTypes}
           onNodeDrag={onNodeDrag}
           onNodeDragStop={onNodeDragStop}
+          onNodeClick={onNodeClick}
           onEdgeClick={onEdgeClick}
+          onPaneClick={closePopover}
           fitView
-          fitViewOptions={{ padding: 0.2 }}
-          minZoom={0.4}
+          fitViewOptions={{ padding: 0.15, maxZoom: 1 }}
+          minZoom={0.3}
           maxZoom={1.5}
+          nodeDragThreshold={DRAG_THRESHOLD}
+          nodesDraggable={canEdit}
           nodesConnectable={false}
           nodesFocusable={false}
           edgesFocusable={false}
+          elementsSelectable={false}
+          selectNodesOnDrag={false}
           disableKeyboardA11y
-          elementsSelectable={canEdit}
           panOnDrag
-          proOptions={{ hideAttribution: false }}
+          proOptions={{ hideAttribution: true }}
         >
-          <Background gap={24} />
+          <Background gap={28} size={1.5} />
+          {students.length > MINIMAP_FROM && <MiniMap pannable zoomable ariaLabel={t('Overview')} />}
           <ViewportPortal>
             {Object.entries(cursors).map(([teacherId, c]) => {
               const person = people.find((p) => p.teacherId === teacherId);
               if (!person) return null;
               return (
-                <div key={teacherId} className={`board-cursor presence-tone-${person.tone}`} style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
-                  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                <div key={teacherId} className={`wb-cursor presence-tone-${person.tone}`} style={{ transform: `translate(${c.x}px, ${c.y}px)` }}>
+                  <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true">
                     <path d="M2 2 L17 9 L10 11 L7 18 Z" stroke="var(--card)" strokeWidth="1.5" strokeLinejoin="round" />
                   </svg>
-                  <span className="board-cursor-name">{person.name}</span>
+                  {/* Re-keyed on every move so the name shows while they move, then fades. */}
+                  <span key={c.at} className="wb-cursor-name">{person.name}</span>
                 </div>
               );
             })}
           </ViewportPortal>
         </ReactFlow>
+        <div className="wb-zoom" role="group" aria-label={t('Zoom')}>
+          <button type="button" onClick={() => flow.zoomIn({ duration: 150 })} aria-label={t('Zoom in')}>
+            <span className="material-symbols-outlined" aria-hidden>add</span>
+          </button>
+          <button type="button" onClick={() => flow.zoomOut({ duration: 150 })} aria-label={t('Zoom out')}>
+            <span className="material-symbols-outlined" aria-hidden>remove</span>
+          </button>
+          <button type="button" onClick={() => flow.fitView({ padding: 0.15, maxZoom: 1, duration: 200 })} aria-label={t('Fit all students')}>
+            <span className="material-symbols-outlined" aria-hidden>fit_screen</span>
+          </button>
+        </div>
       </div>
-      {canEdit && popover && openRule && (
+      {canEdit && popover?.kind === 'pair' && (
         <RulePopover
+          key="pair"
+          cohortId={cohortId}
+          label={t('{a} and {b}', { a: fullName(popover.a), b: fullName(popover.b) })}
+          x={popover.x}
+          y={popover.y}
+          onChoose={createRule}
+          onClose={closePopover}
+        />
+      )}
+      {canEdit && openRule && popover?.kind === 'rule' && (
+        <RulePopover
+          key={`rule-${openRule.id}`}
           cohortId={cohortId}
           rule={openRule}
           label={t('{a} and {b}', { a: fullName(openRule.student_a_id), b: fullName(openRule.student_b_id) })}

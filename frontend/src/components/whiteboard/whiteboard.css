@@ -1,0 +1,152 @@
+/*
+ * Whiteboard (board 2B). All whiteboard styles live here. The board sits on the same page
+ * background as the rest of the app; React Flow's own colours are overridden below with the
+ * app's tokens (its stylesheet defaults to a dark theme when the OS prefers dark).
+ */
+
+.wb {
+  --wb-together: var(--sage-dark);
+  --wb-apart: var(--coral);
+  display: flex; flex-direction: column; gap: 8px; min-width: 0;
+}
+.wb-empty { font-size: 14px; color: var(--text2); padding: 24px 0; }
+
+/* One quiet line: what to do now, and a tiny key. */
+.wb-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; min-height: 28px; }
+.wb-hint { font-size: 14px; color: var(--text2); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wb-chip {
+  padding: 2px 10px; border-radius: 999px; background: var(--teal-light); color: var(--teal-dark); font-weight: 700;
+}
+.wb-legend { display: flex; gap: 14px; font-size: 14px; color: var(--text2); }
+.wb-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.wb-key { display: inline-block; width: 22px; height: 0; border-top: 2px solid; }
+.wb-key.is-together { border-color: var(--wb-together); }
+.wb-key.is-apart { border-color: var(--wb-apart); border-top-style: dashed; }
+.wb-key.is-hard { border-color: var(--text2); border-top-width: 4px; }
+
+.wb-board {
+  position: relative; height: min(620px, 70vh); min-height: 380px;
+  border: 1px solid var(--border); border-radius: var(--r); overflow: hidden;
+  background: var(--bg);
+}
+.wb-board:focus { outline: none; }
+
+/* React Flow colours -> app tokens, always light. */
+.wb-board .react-flow {
+  color-scheme: light;  /* the stylesheet picks dark colours via light-dark() otherwise */
+  --xy-background-color: var(--bg);
+  --xy-background-pattern-color: var(--border);
+  --xy-edge-stroke: var(--text3);
+  --xy-edge-stroke-selected: var(--text3);
+  --xy-minimap-background-color: var(--card);
+  --xy-minimap-mask-background-color: oklch(94% 0.014 85 / 0.7);
+  --xy-minimap-node-background-color: var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+.wb-board .react-flow__pane { background: transparent; }
+.wb-board .react-flow__pane { cursor: grab; }
+.wb-board .react-flow__pane.dragging { cursor: grabbing; }
+.wb-board .react-flow__minimap { border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: none; margin: 10px; }
+
+/* Lines: together = solid green, apart = dashed coral, required = thicker. */
+.wb-board .wb-rule .react-flow__edge-path { stroke-width: 2; stroke-linecap: round; fill: none; transition: stroke-width 0.12s; }
+.wb-board .wb-rule.is-together .react-flow__edge-path { stroke: var(--wb-together); }
+.wb-board .wb-rule.is-apart .react-flow__edge-path { stroke: var(--wb-apart); stroke-dasharray: 7 6; }
+.wb-board .wb-rule.is-hard .react-flow__edge-path { stroke-width: 4.5; }
+.wb-board .wb-rule:hover .react-flow__edge-path { stroke-width: 4; }
+.wb-board .wb-rule.is-hard:hover .react-flow__edge-path { stroke-width: 6; }
+.wb-board .wb-rule.is-open .react-flow__edge-path { stroke-width: 5; }
+.wb-board:not(.is-readonly) .react-flow__edge { cursor: pointer; }
+
+/* Cards: light, calm, always readable. */
+.wb-student {
+  position: relative; width: 100%; height: 100%;
+  display: flex; align-items: center; justify-content: center; padding: 0 10px;
+  background: var(--card); color: var(--text);
+  border: 1.5px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+  font-size: 15px; font-weight: 600; line-height: 1.2; text-align: center;
+  user-select: none;
+  transition: border-color 0.12s, box-shadow 0.12s, opacity 0.12s;
+}
+.wb-student-name { min-width: 0; overflow-wrap: anywhere; }
+.wb-board:not(.is-readonly) .wb-student { cursor: pointer; }
+.wb-board:not(.is-readonly) .react-flow__node.dragging .wb-student { cursor: grabbing; box-shadow: var(--shadow-md); }
+.wb-board:not(.is-readonly) .wb-student:hover { border-color: var(--teal); }
+.wb-student.is-muted { background: var(--bg2); color: var(--text2); box-shadow: none; font-weight: 500; }
+.wb-student.is-in-rule { border-color: var(--teal); }
+.wb-student.is-picked {
+  border-color: var(--teal); background: var(--teal-light); color: var(--teal-dark); font-weight: 700;
+  box-shadow: 0 0 0 3px var(--teal-light), 0 0 0 5px var(--teal);
+}
+.wb-student.is-new { border-color: var(--teal); }
+.wb-new {
+  position: absolute; top: -9px; right: -6px; padding: 0 8px; border-radius: 999px;
+  background: var(--teal-light); color: var(--teal-dark); font-size: 12px; font-weight: 700;
+}
+/* Invisible anchors in the middle of the card: lines run behind the cards. */
+.wb-handle {
+  top: 50%; left: 50%; width: 1px; height: 1px; min-width: 0; min-height: 0;
+  opacity: 0; border: 0; background: transparent; transform: none; pointer-events: none;
+}
+
+/* Other teachers' pointers: tiny; the name shows only while they move. */
+.wb-cursor { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; display: flex; align-items: flex-start; }
+.wb-cursor svg path { fill: var(--presence); }
+.wb-cursor-name {
+  margin: 10px 0 0 -2px; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+  background: var(--presence); color: var(--card); font-size: 12px; font-weight: 700;
+  animation: wb-name-fade 1.6s ease-out forwards;
+}
+@keyframes wb-name-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wb-cursor-name { animation-duration: 0.01s; animation-delay: 1.2s; } }
+
+/* Zoom: three small quiet buttons. */
+.wb-zoom {
+  position: absolute; right: 10px; bottom: 10px; z-index: 6; display: flex; flex-direction: column;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden; opacity: 0.85;
+}
+.wb-zoom:hover, .wb-zoom:focus-within { opacity: 1; }
+.wb-zoom button {
+  display: flex; align-items: center; justify-content: center; width: 32px; height: 32px;
+  background: transparent; border: 0; color: var(--text2);
+}
+.wb-zoom button + button { border-top: 1px solid var(--border); }
+.wb-zoom button:hover { background: var(--bg2); color: var(--text); }
+.wb-zoom .material-symbols-outlined { font-size: 18px; }
+.wb-board:has(.react-flow__minimap) .wb-zoom { bottom: 150px; }
+
+/* The popover: two big choices, then the details. */
+.wb-popover {
+  position: fixed; z-index: 40; width: 296px;
+  display: flex; flex-direction: column; gap: 12px; padding: 16px;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--r); box-shadow: var(--shadow-md);
+}
+.wb-popover-title { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.wb-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wb-choice-btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 8px 10px;
+  font: inherit; font-size: 15px; font-weight: 700; color: var(--text);
+  background: var(--card); border: 1.5px solid var(--border); border-radius: var(--r-sm);
+}
+.wb-choice-btn.is-together:hover, .wb-choice-btn.is-together[aria-pressed="true"] {
+  border-color: var(--wb-together, var(--sage-dark)); background: var(--sage-light); color: var(--sage-dark);
+}
+.wb-choice-btn.is-apart:hover, .wb-choice-btn.is-apart[aria-pressed="true"] {
+  border-color: var(--coral); background: var(--coral-light); color: var(--coral);
+}
+.wb-choice-btn:disabled { opacity: 0.6; cursor: default; }
+.wb-choice-btn .material-symbols-outlined { font-size: 20px; }
+.wb-check { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.wb-check input { width: 18px; height: 18px; accent-color: var(--teal); }
+.wb-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text2); }
+.wb-weight { display: flex; align-items: center; gap: 8px; }
+.wb-weight input { flex: 1; accent-color: var(--teal); }
+.wb-weight-value { width: 20px; text-align: right; font-weight: 700; color: var(--text2); font-variant-numeric: tabular-nums; }
+.wb-popover-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wb-link-btn {
+  align-self: center; padding: 6px 4px; background: none; border: 0; font: inherit; font-size: 14px; font-weight: 600;
+  color: var(--text2); text-decoration: underline; text-underline-offset: 3px;
+}
+.wb-link-btn:hover { color: var(--text); }
+.wb-link-btn.is-danger { color: var(--coral); }

@@ -10,24 +10,39 @@ import { useToast } from '../Toast';
 
 interface Props {
   cohortId: string;
-  rule: BinaryConstraint;
+  /** The rule to edit. Without one, the popover asks how two students should be placed. */
+  rule?: BinaryConstraint;
   /** "Tomás Rojas y Lucas Muñoz" */
   label: string;
   x: number;
   y: number;
+  /** New-rule mode: the teacher picked "together" or "apart". */
+  onChoose?: (type: BinaryConstraint['type']) => void;
   onClose: () => void;
 }
 
+const WIDTH = 296;
+
 /** Edit or delete one "together/apart" rule from the board. Saves carry the version (concurrency). */
-export default function RulePopover({ cohortId, rule, label, x, y, onClose }: Props) {
+export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onClose }: Props) {
   const t = useT();
   const qc = useQueryClient();
   const { showToast } = useToast();
   const ref = useRef<HTMLDivElement>(null);
-  const [weight, setWeight] = useState(rule.weight);
+  const [weight, setWeight] = useState(rule?.weight ?? 5);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => setWeight(rule.weight), [rule.weight]);
+  useEffect(() => { if (rule) setWeight(rule.weight); }, [rule]);
+
+  // Focus moves into the dialog, and back to where it was when the dialog closes.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>('button')?.focus();
+    return () => {
+      if (before && before !== document.body && document.contains(before)) before.focus();
+      else document.querySelector<HTMLElement>('.wb-board')?.focus();
+    };
+  }, []);
 
   useEffect(() => {
     function onDown(e: PointerEvent) {
@@ -50,6 +65,7 @@ export default function RulePopover({ cohortId, rule, label, x, y, onClose }: Pr
   };
 
   async function save(patch: Partial<Pick<BinaryConstraint, 'type' | 'is_hard' | 'weight'>>) {
+    if (!rule) return;
     const full = {
       student_a_id: rule.student_a_id, student_b_id: rule.student_b_id,
       type: rule.type, is_hard: rule.is_hard, weight: rule.weight,
@@ -69,6 +85,7 @@ export default function RulePopover({ cohortId, rule, label, x, y, onClose }: Pr
   }
 
   async function remove() {
+    if (!rule) return;
     setBusy(true);
     try {
       await api.delete(`/constraints/binary/${rule.id}`);
@@ -81,20 +98,48 @@ export default function RulePopover({ cohortId, rule, label, x, y, onClose }: Pr
     }
   }
 
+  const style = {
+    left: Math.max(8, Math.min(x + 14, window.innerWidth - WIDTH - 8)),
+    top: Math.max(8, Math.min(y + 14, window.innerHeight - 320)),
+  };
+
+  if (!rule) {
+    return (
+      <div ref={ref} className="wb-popover" role="dialog" aria-label={t('New rule')} style={style}>
+        <p className="wb-popover-title">{label}</p>
+        <div className="wb-choice">
+          <button type="button" className="wb-choice-btn is-together" onClick={() => onChoose?.('together')}>
+            <span className="material-symbols-outlined" aria-hidden>link</span>
+            {t('Together')}
+          </button>
+          <button type="button" className="wb-choice-btn is-apart" onClick={() => onChoose?.('separate')}>
+            <span className="material-symbols-outlined" aria-hidden>call_split</span>
+            {t('Separate')}
+          </button>
+        </div>
+        <button type="button" className="wb-link-btn" onClick={onClose}>{t('Cancel')}</button>
+      </div>
+    );
+  }
+
   return (
-    <div ref={ref} className="board-popover" role="dialog" aria-label={t('Edit rule')} style={{ left: x, top: y }}>
-      <p className="board-popover-title">{label}</p>
-      <label className="board-popover-field">
-        <span>{t('Type')}</span>
-        <select
-          value={rule.type} disabled={busy}
-          onChange={(e) => save({ type: e.target.value as BinaryConstraint['type'] })}
+    <div ref={ref} className="wb-popover" role="dialog" aria-label={t('Edit rule')} style={style}>
+      <p className="wb-popover-title">{label}</p>
+      <div className="wb-choice" role="group" aria-label={t('Type')}>
+        <button
+          type="button" className="wb-choice-btn is-together" disabled={busy}
+          aria-pressed={rule.type === 'together'} onClick={() => save({ type: 'together' })}
         >
-          <option value="together">{t('Together')}</option>
-          <option value="separate">{t('Separate')}</option>
-        </select>
-      </label>
-      <label className="hard-check">
+          {t('Together')}
+        </button>
+        <button
+          type="button" className="wb-choice-btn is-apart" disabled={busy}
+          aria-pressed={rule.type === 'separate'} onClick={() => save({ type: 'separate' })}
+        >
+          {t('Separate')}
+        </button>
+      </div>
+      <label className="wb-check">
         <input
           type="checkbox" checked={rule.is_hard} disabled={busy}
           onChange={(e) => save({ is_hard: e.target.checked })}
@@ -102,21 +147,23 @@ export default function RulePopover({ cohortId, rule, label, x, y, onClose }: Pr
         />
         <span>{t('Hard')}</span>
       </label>
-      <label className="board-popover-field">
-        <span>{t('Weight (1–10)')}</span>
-        <span className="board-popover-weight">
-          <input
-            type="range" min={1} max={10} step={1} value={weight} disabled={rule.is_hard || busy}
-            onChange={(e) => setWeight(parseInt(e.target.value))}
-            onPointerUp={() => { if (weight !== rule.weight) save({ weight }); }}
-            onKeyUp={() => { if (weight !== rule.weight) save({ weight }); }}
-          />
-          <span className="weight-value" aria-hidden>{weight}</span>
-        </span>
-      </label>
-      <div className="board-popover-actions">
+      {!rule.is_hard && (
+        <label className="wb-field">
+          <span>{t('Weight (1–10)')}</span>
+          <span className="wb-weight">
+            <input
+              type="range" min={1} max={10} step={1} value={weight} disabled={busy}
+              onChange={(e) => setWeight(parseInt(e.target.value))}
+              onPointerUp={() => { if (weight !== rule.weight) save({ weight }); }}
+              onKeyUp={() => { if (weight !== rule.weight) save({ weight }); }}
+            />
+            <span className="wb-weight-value" aria-hidden>{weight}</span>
+          </span>
+        </label>
+      )}
+      <div className="wb-popover-actions">
+        <button type="button" className="wb-link-btn is-danger" onClick={remove} disabled={busy}>{t('Delete rule')}</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t('Done')}</button>
-        <button type="button" className="btn btn-danger btn-sm" onClick={remove} disabled={busy}>{t('Delete rule')}</button>
       </div>
     </div>
   );
