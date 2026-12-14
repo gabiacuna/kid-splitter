@@ -26,6 +26,11 @@ APP_TABLES = (
 )
 
 
+# Every test connection gives up on a lock after 15 s instead of waiting forever (a stuck
+# session from an earlier run would otherwise hang the whole suite).
+TEST_CONNECT_ARGS = {"statement_cache_size": 0, "server_settings": {"lock_timeout": "15s"}}
+
+
 def _require_test_db_url() -> str:
     url = os.environ.get("TEST_DATABASE_URL")
     if not url:
@@ -53,7 +58,7 @@ def migrated_db_url() -> str:
         from sqlalchemy.pool import NullPool
 
         engine = create_async_engine(
-            url, poolclass=NullPool, connect_args={"statement_cache_size": 0}
+            url, poolclass=NullPool, connect_args=TEST_CONNECT_ARGS
         )
         try:
             async with engine.begin() as conn:
@@ -68,6 +73,7 @@ def migrated_db_url() -> str:
         cwd=BACKEND_DIR,
         env={**os.environ, "DATABASE_URL": url},
         check=True,
+        timeout=120,
     )
     return url
 
@@ -90,7 +96,7 @@ async def db(migrated_db_url):
     engine = create_async_engine(
         migrated_db_url,
         poolclass=NullPool,
-        connect_args={"statement_cache_size": 0},
+        connect_args=TEST_CONNECT_ARGS,
     )
     session = AsyncSession(engine, expire_on_commit=False)
     try:

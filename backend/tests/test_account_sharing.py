@@ -91,7 +91,8 @@ async def test_summary_counts_only_cohorts_that_will_be_deleted(
     assert body["solutions"] == 2
     assert body["share_links"] == 1
     assert body["shared_memberships"] == 1
-    assert body["cohort_plan"] == [
+    # Both cohorts are created within the same instant, so compare without relying on order.
+    assert sorted(body["cohort_plan"], key=lambda p: p["name"], reverse=True) == [
         {"cohort_id": keep.id, "name": "Transferred", "outcome": "transfer", "transfer_to_email": "ed@test.cl",
          "transfer_to_display_name": None},
         {"cohort_id": gone.id, "name": "Deleted", "outcome": "delete", "transfer_to_email": None,

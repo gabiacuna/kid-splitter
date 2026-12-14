@@ -128,9 +128,9 @@ async def test_rule_comment_has_the_agreed_shape(world, client_as, db):
     assert c["target_label"] == "Tomás Rojas y Lucas Muñoz"
     assert c["target_deleted"] is False
     assert c["parent_id"] is None
-    assert c["author"] == {"teacher_id": world.commenter.id, "email": world.commenter.email}
+    assert c["author"] == {"teacher_id": world.commenter.id, "email": world.commenter.email, "display_name": None}
     assert c["body"] == "¿Separados de verdad?"
-    assert c["mentions"] == [{"teacher_id": world.editor.id, "email": world.editor.email}]
+    assert c["mentions"] == [{"teacher_id": world.editor.id, "email": world.editor.email, "display_name": None}]
     assert c["suggestion"] is None
     assert c["suggestion_status"] is None
     assert c["resolved_at"] is None
@@ -281,7 +281,7 @@ async def test_commenter_resolves_own_thread_and_can_reopen_it(world, client_as)
     resp = await client_as(world.commenter).patch(f"/api/comments/{top['id']}", json={"resolved": True})
     assert resp.status_code == 200, resp.text
     assert resp.json()["resolved_at"] is not None
-    assert resp.json()["resolved_by"] == {"teacher_id": world.commenter.id, "email": world.commenter.email}
+    assert resp.json()["resolved_by"] == {"teacher_id": world.commenter.id, "email": world.commenter.email, "display_name": None}
 
     resp = await client_as(world.commenter).patch(f"/api/comments/{top['id']}", json={"resolved": False})
     assert resp.status_code == 200, resp.text
@@ -715,7 +715,7 @@ async def test_removed_member_keeps_their_comments_with_author_email(world, clie
     assert resp.status_code == 204, resp.text
 
     thread = await _find_thread(client_as, world.owner, world, top["id"])
-    assert thread["author"] == {"teacher_id": world.commenter.id, "email": world.commenter.email}
+    assert thread["author"] == {"teacher_id": world.commenter.id, "email": world.commenter.email, "display_name": None}
 
 
 # --- share links and account export --------------------------------------------------
