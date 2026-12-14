@@ -19,11 +19,13 @@ test('gender: click-to-cycle with mouse and keyboard, persists (including back t
   // Rapid clicks: writes are ordered per student, so the server ends on the last value.
   await cell().click(); await cell().click(); await cell().click(); await cell().click(); // Boy, Girl, —, Boy
   await expect(cell()).toHaveText('Boy');
+  await page.waitForLoadState('networkidle'); // let every queued write land before checking the server
   await expect.poll(async () => (await api.get(`/cohorts/${cohort.id}/students`))[0].gender).toBe('boy');
   await page.reload();
   await expect(cell()).toHaveText('Boy');
 
   await cell().click(); await cell().click(); // Girl, —
+  await page.waitForLoadState('networkidle');
   await expect.poll(async () => (await api.get(`/cohorts/${cohort.id}/students`))[0].gender).toBeNull();
   await page.reload();
   await expect(cell()).toHaveText('—');

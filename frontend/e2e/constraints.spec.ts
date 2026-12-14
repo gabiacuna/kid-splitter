@@ -19,6 +19,7 @@ function trackWrites(page: Page) {
 }
 
 test('constraint editor: conflict groups, autosave, advanced rules, narrow layout', async ({ page, api }) => {
+  test.setTimeout(300_000); // ~100 API round trips to the shared DB: needs more than the default 60s
   const cohort = await api.createCohort('constraints');
   const S: Record<string, string> = {};
   const ids = await api.addStudents(cohort.id, NAMES.map(([first_name, last_name]) => ({ first_name, last_name })));
@@ -73,12 +74,16 @@ test('constraint editor: conflict groups, autosave, advanced rules, narrow layou
   const slider = cd.locator('input[type="range"]');
   await slider.focus();
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.save-status')).toHaveText('All changes saved');
+  reset(); // keyboard steps save on their own; what's counted below is the drag only
   const box = (await slider.boundingBox())!;
   await page.mouse.move(box.x + 2, box.y + box.height / 2);
   await page.mouse.down();
   for (let x = 2; x <= box.width - 2; x += 4) await page.mouse.move(box.x + x, box.y + box.height / 2);
   await page.mouse.up();
+  await expect.poll(() => writes.filter((w) => w.startsWith('PUT')).length).toBe(1);
   await expect(page.locator('.save-status')).toHaveText('All changes saved');
+  await page.waitForTimeout(1500); // a stray second write would show up by now
   expect(writes.filter((w) => w.startsWith('PUT'))).toHaveLength(1);
   await expect(cd.locator('.weight-value')).toHaveText('10');
 

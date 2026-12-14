@@ -2,13 +2,17 @@
 
 Playwright tests that drive the real app (frontend + backend + Postgres + Supabase auth).
 They cover CSV import, gender editing, the constraint editor, the dashboard, solution
-comparison, the class roster modal, `.xlsx` export and public share links.
+comparison, the class roster modal, `.xlsx` export, public share links, the profile page
+(export checklist, delete-account dialog) and cohort sharing (invite by email, revoke).
 
 ## Prerequisites
 
 1. **The stack is running** — Postgres, the backend on `http://localhost:8000`
    (`uv run uvicorn app.main:app --reload --port 8000` in `backend/`) and the frontend on
    `http://localhost:5173` (`npm run dev`). Override with `E2E_API_URL` (default `http://localhost:8000/api`) / `E2E_APP_URL`.
+   The suite talks to the API directly for seeding, so `E2E_API_URL` must be the backend the
+   frontend proxies to: if your backend runs on another port (e.g. 8001, as in `vite.config.ts`),
+   run `E2E_API_URL=http://localhost:8001/api npm run e2e`.
 2. **A teacher account** that can log in. Provide its credentials either as env vars
    `E2E_EMAIL` / `E2E_PASSWORD`, or in `frontend/e2e/.env` (gitignored):
 
@@ -18,6 +22,9 @@ comparison, the class roster modal, `.xlsx` export and public share links.
    ```
 
    `E2E_ENV_FILE=/path/to/file` points at a different file. Never commit credentials.
+   Logged-in users without a display name get a blocking "¿Cómo te llamamos?" modal, so
+   `global.setup.ts` sets the display name "E2E Teacher" through `PUT /api/account` when the
+   account has none (an existing display name is never changed).
 3. **Chromium for Playwright** — once: `npx playwright install chromium`.
    On Linux/WSL, Chromium also needs system libraries (`sudo npx playwright install-deps chromium`).
    Without sudo, unpack the missing `.deb`s locally (`apt-get download libnss3 libnspr4`,
@@ -27,12 +34,16 @@ comparison, the class roster modal, `.xlsx` export and public share links.
 
 ```bash
 cd frontend
-npm run e2e                 # whole suite (~2–3 min)
+npm run e2e                 # whole suite (~8 min)
 npx playwright test roster  # one file
 npm run e2e:report          # open the HTML report of the last run
 ```
 
 Failures keep a screenshot and a trace in `e2e/.results/` (`npx playwright show-trace <zip>`).
+
+Nothing can wait forever: 60 s per test (setup: 5 min), 10 s per `expect`, 15 s per action,
+30 s per navigation and 15 min for the whole run (see `playwright.config.ts`). When running by
+hand, wrap it as well: `timeout 1200 npm run e2e`.
 
 ## How it works
 

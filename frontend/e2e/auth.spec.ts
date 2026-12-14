@@ -111,6 +111,7 @@ test('reset password: token from the link is used, then removed from the URL; ex
   await expect(page.getByText('Sign in with your new password.')).toBeVisible();
   expect(bodies).toEqual([{ access_token: 'recovery-token', new_password: 'a-brand-new-password' }]);
 
+  await page.goto('/login'); // a hash-only change on the same path wouldn't reload the page
   await page.goto('/reset-password#error=access_denied&error_code=otp_expired');
   await expect(page.getByText('This link has expired')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Send me a new link' })).toHaveAttribute('href', '/forgot-password');
