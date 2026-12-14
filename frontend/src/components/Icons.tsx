@@ -99,3 +99,32 @@ export function TipJarIcon({ size = 18 }: IconProps) {
     </svg>
   );
 }
+
+export function AlertCircleIcon({ size = 18 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
+      strokeLinecap="round" aria-hidden focusable="false">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v5M12 16v.5" />
+    </svg>
+  );
+}
+
+export function MinusIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6}
+      strokeLinecap="round" aria-hidden focusable="false">
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+/** Four corners: fit everything in view. */
+export function FitViewIcon({ size = 16 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden focusable="false">
+      <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" />
+    </svg>
+  );
+}

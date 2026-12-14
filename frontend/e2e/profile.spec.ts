@@ -83,8 +83,8 @@ test('profile: change password validates fields and submits to /account/password
   await expect(confirm).toHaveValue('');
 });
 
-test('profile: delete account modal shows summary, downloads .xlsx backup, and confirms password', async ({ page, seed }) => {
-  void seed; // ensures pre-solved cohorts exist for summary counts and export
+test('profile: delete account modal shows summary, downloads .xlsx backup, and confirms password', async ({ page, api }) => {
+  await api.createCohort('delete plan');
   await page.route('**/account/delete', async (route) => {
     const { password } = route.request().postDataJSON();
     if (password === 'wrong-pass') {
@@ -96,17 +96,26 @@ test('profile: delete account modal shows summary, downloads .xlsx backup, and c
 
   await page.goto('/profile');
   await page.getByRole('button', { name: 'Delete my account' }).click();
-  const dlg = page.getByRole('dialog');
+  const dlg = page.getByRole('dialog', { name: 'Delete your account?' });
   await expect(dlg.getByText(/\d+ cohorts?/)).toBeVisible();
   await expect(dlg.getByText(/\d+ students?/)).toBeVisible();
+  // Per-cohort outcomes: cohorts without another editor are deleted.
+  await expect(dlg.getByText('What happens to your cohorts:')).toBeVisible();
+  await expect(dlg.getByText(/\[e2e\] delete plan will be deleted/).first()).toBeVisible();
 
+  // "Download my data" opens the export checklist on top of the delete dialog.
+  await dlg.getByRole('button', { name: 'Download my data (.xlsx)' }).click();
+  const exp = page.getByRole('dialog', { name: 'Export your data' });
+  await expect(exp.getByText('[e2e] delete plan').first()).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    dlg.getByRole('button', { name: 'Download my data (.xlsx)' }).click(),
+    exp.getByRole('button', { name: 'Download .xlsx' }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
   const bytes = readFileSync((await download.path())!);
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
+  await exp.getByRole('button', { name: 'Cancel' }).click().catch(() => {}); // the dialog may close itself
+  await expect(exp).toHaveCount(0);
 
   const pw = dlg.getByLabel('Enter your password to confirm');
   await pw.fill('wrong-pass');
@@ -114,6 +123,19 @@ test('profile: delete account modal shows summary, downloads .xlsx backup, and c
   await expect(dlg.getByText('Incorrect password.')).toBeVisible();
 
   await pw.fill('correct-pass');
+  const [deleted] = await Promise.all([
+    page.waitForResponse('**/account/delete'),
+    dlg.getByRole('button', { name: 'Delete everything' }).click(),
+  ]);
+  expect(deleted.status()).toBe(204);
+});
+
+test('profile: after deleting the account the user sees the "account deleted" page', async ({ page }) => {
+  await page.route('**/account/delete', (route) => route.fulfill({ status: 204, body: '' }));
+  await page.goto('/profile');
+  await page.getByRole('button', { name: 'Delete my account' }).click();
+  const dlg = page.getByRole('dialog', { name: 'Delete your account?' });
+  await dlg.getByLabel('Enter your password to confirm').fill('correct-pass');
   await dlg.getByRole('button', { name: 'Delete everything' }).click();
   await expect(page).toHaveURL(/\/account-deleted$/);
   await expect(page.getByText('Your account was deleted')).toBeVisible();

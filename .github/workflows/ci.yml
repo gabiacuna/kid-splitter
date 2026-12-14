@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, develop]
   push:
     branches: [main, dev, develop]
 
@@ -15,6 +15,21 @@ jobs:
   check:
     name: check
     runs-on: ubuntu-latest
+    # The backend suite takes ~10 min; anything far beyond that is a hang.
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -32,6 +47,8 @@ jobs:
         env:
           # app.db reads this at import time; the tests never open a connection.
           DATABASE_URL: postgresql+asyncpg://postgres:ci@localhost:5432/ci
+          # DB-backed tests migrate and reset this database.
+          TEST_DATABASE_URL: postgresql+asyncpg://postgres:ci@localhost:5432/test
         run: |
           uv sync --frozen
           uv run pytest
@@ -47,7 +64,7 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
-          npx tsc --noEmit
+          npx tsc --noEmit -p tsconfig.app.json
           npx tsc --noEmit -p e2e/tsconfig.json
           npm run build
 

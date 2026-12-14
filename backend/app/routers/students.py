@@ -1,13 +1,15 @@
-from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from ..db import get_db
-from ..dependencies import current_teacher, get_cohort_or_403
-from ..models.cohort import Cohort
+from ..dependencies import current_teacher
 from ..models.student import Student
 from ..models.teacher import Teacher
 from ..models.constraint import BinaryConstraint
+from ..permissions import CohortAccess, Role, cohort_role, require_access_to
+from ..services.concurrency import changed_fields, lock_for_write
+from ..services.realtime import emit
 from ..schemas.student import (
     StudentCreate, StudentUpdate, StudentOut,
     ImportConfirmRequest, ImportConfirmResponse, ImportPreviewRow, ImportPreviewResponse,
@@ -34,21 +36,6 @@ def is_csv_upload(content_type: str | None, filename: str | None) -> bool:
     if ct in CSV_CONTENT_TYPES:
         return True
     return ct in GENERIC_CONTENT_TYPES and (filename or "").lower().endswith((".csv", ".txt"))
-
-
-async def _verify_student_ownership(
-    student_id: str,
-    teacher: Teacher,
-    db: AsyncSession,
-) -> Student:
-    student = await db.scalar(
-        select(Student)
-        .join(Cohort, Cohort.id == Student.cohort_id)
-        .where(Student.id == student_id, Cohort.teacher_id == teacher.id)
-    )
-    if not student:
-        raise HTTPException(status_code=403)
-    return student
 
 
 def _candidate_out(c: Candidate) -> CandidateOut:
@@ -81,9 +68,10 @@ async def _existing_candidates(db: AsyncSession, cohort_id: str) -> list[Candida
 
 @router.get("/cohorts/{cohort_id}/students", response_model=list[StudentOut])
 async def list_students(
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.viewer)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     result = await db.execute(
         select(Student)
         .where(Student.cohort_id == cohort.id)
@@ -94,10 +82,13 @@ async def list_students(
 
 @router.post("/cohorts/{cohort_id}/students", response_model=StudentOut, status_code=201)
 async def add_student(
+    background: BackgroundTasks,
     body: StudentCreate,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     student = Student(
         cohort_id=cohort.id,
         first_name=body.first_name,
@@ -105,10 +96,12 @@ async def add_student(
         tags=body.tags,
         gender=body.gender,
         import_source="manual",
+        updated_by_id=teacher.id,
     )
     db.add(student)
     await db.commit()
     await db.refresh(student)
+    emit(background, cohort.id, "student", "create", by=teacher.id, id=student.id, version=student.version)
     return StudentOut.model_validate(student)
 
 
@@ -116,9 +109,10 @@ async def add_student(
 async def import_preview(
     file: UploadFile = File(...),
     name_order: str = Form("surname_first"),
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     if not is_csv_upload(file.content_type, file.filename):
         raise HTTPException(status_code=415, detail={"code": "not_csv", "message": "File must be CSV"})
     if name_order not in NAME_ORDERS:
@@ -188,20 +182,24 @@ async def import_preview(
 @router.post("/cohorts/{cohort_id}/students/import/rematch", response_model=PreferenceMatchOut)
 async def import_rematch(
     body: RematchRequest,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
     db: AsyncSession = Depends(get_db),
 ):
     """Re-resolve one preference name after the teacher edits it in the preview."""
+    cohort = access.cohort
     index = NameIndex(await _existing_candidates(db, cohort.id) + _row_candidates(r for r in body.rows if r.importable))
     return _match_out(match_preference(body.name, index, self_key=row_key(body.self_row_index)))
 
 
 @router.post("/cohorts/{cohort_id}/students/import/confirm", response_model=ImportConfirmResponse, status_code=201)
 async def import_confirm(
+    background: BackgroundTasks,
     body: ImportConfirmRequest,
-    cohort: Cohort = Depends(get_cohort_or_403),
+    access: CohortAccess = Depends(cohort_role(Role.editor)),
+    teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
+    cohort = access.cohort
     existing = {e.id: e for e in await _existing_students(db, cohort.id)}
     students: list[Student] = []
     for row in body.students:
@@ -212,6 +210,7 @@ async def import_confirm(
             tags=row.tags,
             gender=row.gender,
             import_source="csv",
+            updated_by_id=teacher.id,
         )
         db.add(s)
         students.append(s)
@@ -246,11 +245,16 @@ async def import_confirm(
             is_hard=False,
             weight=p.weight,
             notes="From CSV import",
+            updated_by_id=teacher.id,
         ))
 
     await db.commit()
     for s in students:
         await db.refresh(s)
+    if students:
+        emit(background, cohort.id, "student", "import", by=teacher.id)
+    if plan.pairs:
+        emit(background, cohort.id, "binary", "import", by=teacher.id)
     return ImportConfirmResponse(
         students=[StudentOut.model_validate(s) for s in students],
         constraints_created=len(plan.pairs),
@@ -264,12 +268,18 @@ async def import_confirm(
 
 @router.put("/students/{student_id}", response_model=StudentOut)
 async def update_student(
+    background: BackgroundTasks,
     student_id: str,
     body: StudentUpdate,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    student = await _verify_student_ownership(student_id, teacher, db)
+    await require_access_to(db, Student, student_id, teacher, Role.editor)
+    # Explicit null is a real write ("unknown"), so gender is the one nullable field.
+    changes = changed_fields(body, nullable=frozenset({"gender"}))
+    student, conflict = await lock_for_write(db, Student, student_id, body, changes, StudentOut)
+    if conflict is not None:
+        return conflict
 
     if body.first_name is not None:
         student.first_name = body.first_name
@@ -277,21 +287,27 @@ async def update_student(
         student.last_name = body.last_name
     if body.tags is not None:
         student.tags = body.tags
-    # Explicit null is a real write ("unknown"), so test presence, not value.
-    if "gender" in body.model_fields_set:
+    if "gender" in changes:
         student.gender = body.gender
+    student.updated_by_id = teacher.id
 
     await db.commit()
     await db.refresh(student)
+    if changes:
+        emit(background, student.cohort_id, "student", "update", by=teacher.id,
+             id=student.id, version=student.version, fields=list(changes))
     return StudentOut.model_validate(student)
 
 
 @router.delete("/students/{student_id}", status_code=204)
 async def delete_student(
+    background: BackgroundTasks,
     student_id: str,
     teacher: Teacher = Depends(current_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    student = await _verify_student_ownership(student_id, teacher, db)
+    student, _, _ = await require_access_to(db, Student, student_id, teacher, Role.editor)
+    cohort_id = student.cohort_id
     await db.delete(student)
     await db.commit()
+    emit(background, cohort_id, "student", "delete", by=teacher.id, id=student_id)

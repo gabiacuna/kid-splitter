@@ -1,5 +1,5 @@
 from pydantic import BaseModel, field_validator
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime
 
 
@@ -67,6 +67,12 @@ class CohortUpdate(BaseModel):
         return v
 
 
+class CohortOwnerOut(BaseModel):
+    email:        str
+    display_name: str | None = None
+    school_name:  str
+
+
 class CohortOut(BaseModel):
     id:            str
     name:          str
@@ -77,6 +83,8 @@ class CohortOut(BaseModel):
     last_solve_at: Optional[datetime] = None
     created_at:    datetime
     updated_at:    datetime
+    my_role:       Literal["owner", "editor", "commenter", "viewer"]
+    owner:         CohortOwnerOut
 
     model_config = {"from_attributes": True}
 

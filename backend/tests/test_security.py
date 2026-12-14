@@ -88,6 +88,7 @@ def test_register_needing_confirmation_creates_no_profile(client, monkeypatch):
     try:
         r = client.post("/api/auth/register", json={
             "email": "New@Example.com", "password": "a-long-password", "school_name": "School",
+            "display_name": "Ana",
         })
     finally:
         app.dependency_overrides.clear()
@@ -148,7 +149,7 @@ def test_logout_revokes_the_session_and_works_when_expired(client, monkeypatch):
 
 def test_emails_are_lowercased_and_inputs_bounded():
     assert LoginRequest(email="Teacher@School.ORG", password="x").email == "teacher@school.org"
-    assert RegisterRequest(email="A@B.cl", password="a-long-password", school_name="S").email == "a@b.cl"
+    assert RegisterRequest(email="A@B.cl", password="a-long-password", school_name="S", display_name="A").email == "a@b.cl"
     with pytest.raises(ValidationError):
         LoginRequest(email="a@b.cl", password="x" * 257)
     with pytest.raises(ValidationError):

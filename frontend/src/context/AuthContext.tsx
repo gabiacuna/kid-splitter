@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import { httpStatus } from '../lib/errors';
 import type { Teacher } from '../lib/types';
+import { nextQuery } from '../lib/next';
+import { dropRealtimeSession } from '../lib/realtime';
 
 /**
  * - `loading`: first /auth/me in flight.
@@ -17,7 +19,8 @@ interface AuthContextValue {
   isLoading: boolean;
   status: AuthStatus;
   setTeacher: (t: Teacher | null) => void;
-  logout: () => Promise<void>;
+  /** `next`: where to send the teacher after signing out (e.g. back to an invite link). */
+  logout: (next?: string) => Promise<void>;
   retry: () => void;
 }
 
@@ -53,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     fetchMe()
-      .then((me) => { if (!cancelled) { setTeacher(me); setStatus('ready'); } })
+      .then((me) => { if (!cancelled) { if (!me) dropRealtimeSession(); setTeacher(me); setStatus('ready'); } })
       .catch(() => { if (!cancelled) setStatus('unreachable'); });
     return () => { cancelled = true; };
   }, [attempt]);
@@ -63,6 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Fired by the api client when a refresh fails mid-session.
     function handleForceLogout() {
+      dropRealtimeSession();
       setTeacher(null);
       navigate('/login', { state: { sessionExpired: true } });
     }
@@ -70,14 +74,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('auth:logout', handleForceLogout);
   }, [navigate]);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (next?: string) => {
     try {
       await api.post('/auth/logout');
     } catch {
       // ignore
     }
+    dropRealtimeSession();
     setTeacher(null);
-    navigate('/login');
+    navigate(`/login${nextQuery(next)}`);
   }, [navigate]);
 
   return (

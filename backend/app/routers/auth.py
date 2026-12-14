@@ -1,16 +1,17 @@
 import os
 import httpx
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
+from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select
 
 from ..db import get_db
 from ..dependencies import current_teacher
-from ..limiter import limiter
+from ..limiter import client_ip, limiter
 from ..models.teacher import Teacher
 from ..schemas.auth import (
     RegisterRequest, LoginRequest, ResendRequest, AuthResponse, RegisterResponse, TeacherOut,
-    ForgotPasswordRequest, ResetPasswordRequest,
+    ForgotPasswordRequest, RealtimeTokenOut, ResetPasswordRequest, clean_display_name,
 )
 from ..services import login_throttle
 from ..services.supabase_auth import (
@@ -48,12 +49,26 @@ def _set_auth_cookies(response: Response, session: Session) -> None:
     response.set_cookie("refresh_token", session.refresh_token, max_age=604800, **_COOKIE_OPTS)
 
 
-async def get_or_create_teacher(db: AsyncSession, email: str, school_name: str) -> Teacher:
+def _metadata_display_name(metadata: dict) -> str | None:
+    """The display name stored in Supabase metadata, if it is a valid one. Anything else
+    (missing, blank, or from before display names) gives None."""
+    value = metadata.get("display_name")
+    if not isinstance(value, str):
+        return None
+    try:
+        return clean_display_name(value)
+    except ValueError:
+        return None
+
+
+async def get_or_create_teacher(
+    db: AsyncSession, email: str, school_name: str, display_name: str | None = None,
+) -> Teacher:
     """The local profile for a Supabase account, created on first use. Matched without
     case so profiles saved before emails were lowercased still resolve."""
     teacher = await db.scalar(select(Teacher).where(func.lower(Teacher.email) == email.lower()))
     if not teacher:
-        teacher = Teacher(email=email.lower(), school_name=school_name)
+        teacher = Teacher(email=email.lower(), school_name=school_name, display_name=display_name)
         db.add(teacher)
         await db.commit()
         await db.refresh(teacher)
@@ -69,13 +84,14 @@ async def register(request: Request, body: RegisterRequest, response: Response, 
     # profile is created now only if the account is usable now, else at first login.
     status, data = await _supabase_post(
         "/auth/v1/signup",
-        {"email": body.email, "password": body.password, "data": {"school_name": body.school_name}},
+        {"email": body.email, "password": body.password,
+         "data": {"school_name": body.school_name, "display_name": body.display_name}},
     )
     session = signup_outcome(status, data)
     if not session:
         return RegisterResponse(needs_confirmation=True)
 
-    teacher = await get_or_create_teacher(db, body.email, body.school_name)
+    teacher = await get_or_create_teacher(db, body.email, body.school_name, body.display_name)
     _set_auth_cookies(response, session)
     return RegisterResponse(teacher=TeacherOut.model_validate(teacher), needs_confirmation=False)
 
@@ -98,9 +114,10 @@ async def login(request: Request, body: LoginRequest, response: Response, db: As
 
     # The profile may not exist yet (first login after confirming the email, or the local
     # DB was recreated): Supabase vouched for this person, so create it from the school
-    # name stored at sign-up.
-    school = (user.get("user_metadata") or {}).get("school_name") or ""
-    teacher = await get_or_create_teacher(db, body.email, school)
+    # name and display name stored at sign-up.
+    metadata = user.get("user_metadata") or {}
+    school = metadata.get("school_name") or ""
+    teacher = await get_or_create_teacher(db, body.email, school, _metadata_display_name(metadata))
 
     _set_auth_cookies(response, session)
     return AuthResponse(teacher=TeacherOut.model_validate(teacher))
@@ -186,3 +203,36 @@ async def logout(response: Response, access_token: str | None = Cookie(default=N
 @router.get("/me", response_model=TeacherOut)
 async def me(teacher: Teacher = Depends(current_teacher)):
     return TeacherOut.model_validate(teacher)
+
+
+def _teacher_key(request: Request) -> str:
+    return getattr(request.state, "teacher_id", client_ip(request))
+
+
+@router.get("/realtime-token", response_model=RealtimeTokenOut)
+@limiter.limit("120/hour", key_func=_teacher_key)
+async def realtime_token(
+    request: Request,
+    response: Response,
+    access_token: str | None = Cookie(default=None),
+    teacher: Teacher = Depends(current_teacher),
+):
+    """The session's Supabase access token, for the browser's Realtime connection only.
+
+    The cookie stays httpOnly; this hands out a copy of the same token. Never cache or log it.
+    """
+    if not access_token:
+        raise HTTPException(status_code=401)
+    try:
+        exp = jwt.get_unverified_claims(access_token).get("exp")
+    except JWTError:
+        raise HTTPException(status_code=401)
+    if not isinstance(exp, int):
+        raise HTTPException(status_code=401)
+    response.headers["Cache-Control"] = "no-store"
+    return RealtimeTokenOut(
+        access_token=access_token,
+        expires_at=exp,
+        supabase_url=os.environ.get("SUPABASE_URL", "").rstrip("/"),
+        publishable_key=os.environ.get("SUPABASE_PUBLISHABLE_KEY") or SUPABASE_ANON_KEY,
+    )

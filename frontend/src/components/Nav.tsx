@@ -35,7 +35,7 @@ export default function Nav() {
             >
               <span className="material-symbols-outlined" aria-hidden>settings</span>
             </Link>
-            <button className="btn btn-ghost" style={{ padding: '6px 14px', fontSize: 13 }} onClick={logout}>
+            <button className="btn btn-ghost" style={{ padding: '6px 14px', fontSize: 13 }} onClick={() => logout()}>
               {t('Log out')}
             </button>
           </div>

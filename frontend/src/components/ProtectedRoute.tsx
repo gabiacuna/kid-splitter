@@ -1,11 +1,14 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
+import { nextQuery } from '../lib/next';
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
 import ErrorState from './ErrorState';
+import DisplayNamePrompt from './DisplayNamePrompt';
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { teacher, status, retry } = useAuth();
   const t = useT();
+  const location = useLocation();
 
   if (status === 'loading') {
     return (
@@ -30,7 +33,13 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
     );
   }
 
-  if (!teacher) return <Navigate to="/login" replace />;
+  // Come back to this page after signing in (e.g. an invite link opened while signed out).
+  if (!teacher) return <Navigate to={`/login${nextQuery(location.pathname + location.search)}`} replace />;
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <DisplayNamePrompt />
+    </>
+  );
 }

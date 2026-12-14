@@ -1,7 +1,9 @@
 from pydantic import BaseModel, Field, field_validator, model_validator
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from datetime import datetime
 import re
+
+from .versioning import UpdatedByOut
 
 TAG_RE = re.compile(r'^[a-zA-Z0-9\-]{1,30}$')
 
@@ -53,6 +55,10 @@ class StudentUpdate(BaseModel):
     tags:       Optional[list[str]] = None
     # None means "unknown" here, not "unchanged": the router checks model_fields_set.
     gender:     Optional[Gender] = None
+    # Optimistic concurrency (see services/concurrency.py): the version the client last saw,
+    # and the value it last saw for each field it changes. Both optional (old clients omit them).
+    version:    Optional[int] = None
+    base:       Optional[dict[str, Any]] = None
 
     @field_validator("first_name")
     @classmethod
@@ -155,6 +161,8 @@ class StudentOut(BaseModel):
     import_source: Optional[str]
     gender:        Optional[Gender]
     created_at:    datetime
+    version:       int
+    updated_by:    Optional[UpdatedByOut] = None
 
     model_config = {"from_attributes": True}
 

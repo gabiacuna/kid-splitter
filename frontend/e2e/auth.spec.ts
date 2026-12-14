@@ -25,6 +25,7 @@ test('login: success shows the nav without a reload; wrong password is a clear e
 test('register: an existing email is reported on the email field, not a generic error', async ({ page }) => {
   const { email } = credentials();
   await page.goto('/register');
+  await page.getByLabel('Your name').fill('Ana');
   await page.getByPlaceholder('Sunnybrook Primary').fill('Any School');
   await page.fill('input[type="email"]', email);
   const pw = page.locator('input[type="password"]');
@@ -64,6 +65,7 @@ test('register: "Check your email" screen offers resend; rate limit is explained
   })));
   await page.route('**/auth/resend-confirmation', (r) => r.fulfill(json(429, { detail: 'wait' })));
   await page.goto('/register');
+  await page.getByLabel('Your name').fill('Ana');
   await page.getByPlaceholder('Sunnybrook Primary').fill('Any School');
   await page.fill('input[type="email"]', 'new.teacher@example.com');
   const pw = page.locator('input[type="password"]');
@@ -109,6 +111,7 @@ test('reset password: token from the link is used, then removed from the URL; ex
   await expect(page.getByText('Sign in with your new password.')).toBeVisible();
   expect(bodies).toEqual([{ access_token: 'recovery-token', new_password: 'a-brand-new-password' }]);
 
+  await page.goto('/login'); // a hash-only change on the same path wouldn't reload the page
   await page.goto('/reset-password#error=access_denied&error_code=otp_expired');
   await expect(page.getByText('This link has expired')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Send me a new link' })).toHaveAttribute('href', '/forgot-password');

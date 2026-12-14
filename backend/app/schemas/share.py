@@ -24,3 +24,9 @@ class PublicSolutionOut(BaseModel):
     cohort_name: str
     label:       str
     classes:     list[PublicClassOut]
+
+
+class ShareLinkOut(BaseModel):
+    solution_id: str
+    label:       str
+    share_url:   str
