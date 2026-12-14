@@ -130,10 +130,7 @@ test('profile: delete account modal shows summary, downloads .xlsx backup, and c
   expect(deleted.status()).toBe(204);
 });
 
-// FIXME(app): after a successful deletion the user lands on /login?next=%2Fprofile instead of
-// /account-deleted (ProtectedRoute's redirect, now with `next`, wins over the navigate() in
-// DeleteAccountModal). Un-fixme once the app navigates to /account-deleted again.
-test.fixme('profile: after deleting the account the user sees the "account deleted" page', async ({ page }) => {
+test('profile: after deleting the account the user sees the "account deleted" page', async ({ page }) => {
   await page.route('**/account/delete', (route) => route.fulfill({ status: 204, body: '' }));
   await page.goto('/profile');
   await page.getByRole('button', { name: 'Delete my account' }).click();

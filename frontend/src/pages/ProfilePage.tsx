@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { downloadFile } from '../lib/download';
@@ -235,9 +235,12 @@ function DeleteAccountModal({ onClose, onExport }: { onClose: () => void; onExpo
   const remove = useMutation({
     mutationFn: () => api.post('/account/delete', { password }),
     onSuccess: () => {
-      setTeacher(null);
-      qc.clear();
+      // React Router navigates inside a transition; clear the session in the same transition so
+      // both land in one render. Otherwise ProtectedRoute sees no teacher on /profile first and
+      // redirects to /login instead.
       navigate('/account-deleted', { replace: true });
+      startTransition(() => setTeacher(null));
+      qc.clear();
     },
     onError: (err: unknown) => {
       const status = (err as { response?: { status: number } }).response?.status;
