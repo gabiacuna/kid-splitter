@@ -13,6 +13,7 @@ import { validationKey } from '../../lib/queryKeys';
 import { useLive } from '../../hooks/useCohortChannel';
 import { useT } from '../../i18n';
 import { useToast } from '../Toast';
+import { FitViewIcon, MinusIcon, PlusIcon } from '../Icons';
 import StudentNode, { type StudentFlowNode } from './StudentNode';
 import RulePopover from './RulePopover';
 import { CARD_H, CARD_W, defaultPositions, loadPositions, savePositions, type Pos } from './layout';
@@ -311,13 +312,13 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
         </ReactFlow>
         <div className="wb-zoom" role="group" aria-label={t('Zoom')}>
           <button type="button" onClick={() => flow.zoomIn({ duration: 150 })} aria-label={t('Zoom in')}>
-            <span className="material-symbols-outlined" aria-hidden>add</span>
+            <PlusIcon />
           </button>
           <button type="button" onClick={() => flow.zoomOut({ duration: 150 })} aria-label={t('Zoom out')}>
-            <span className="material-symbols-outlined" aria-hidden>remove</span>
+            <MinusIcon />
           </button>
           <button type="button" onClick={() => flow.fitView({ padding: 0.15, maxZoom: 1, duration: 200 })} aria-label={t('Fit all students')}>
-            <span className="material-symbols-outlined" aria-hidden>fit_screen</span>
+            <FitViewIcon />
           </button>
         </div>
       </div>

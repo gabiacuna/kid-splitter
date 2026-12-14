@@ -113,7 +113,7 @@
 }
 .wb-zoom button + button { border-top: 1px solid var(--border); }
 .wb-zoom button:hover { background: var(--bg2); color: var(--text); }
-.wb-zoom .material-symbols-outlined { font-size: 18px; }
+.wb-zoom button { display: inline-flex; align-items: center; justify-content: center; }
 .wb-board:has(.react-flow__minimap) .wb-zoom { bottom: 150px; }
 
 /* The popover: two big choices, then the details. */
@@ -136,7 +136,7 @@
   border-color: var(--coral); background: var(--coral-light); color: var(--coral);
 }
 .wb-choice-btn:disabled { opacity: 0.6; cursor: default; }
-.wb-choice-btn .material-symbols-outlined { font-size: 20px; }
+.wb-choice-btn svg { flex-shrink: 0; }
 .wb-check { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
 .wb-check input { width: 18px; height: 18px; accent-color: var(--teal); }
 .wb-field { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text2); }

@@ -7,6 +7,7 @@ import { readConflict, savePayload } from '../../lib/concurrency';
 import { validationKey } from '../../lib/queryKeys';
 import { useT } from '../../i18n';
 import { useToast } from '../Toast';
+import { ApartIcon, TogetherIcon } from '../Icons';
 
 interface Props {
   cohortId: string;
@@ -109,11 +110,11 @@ export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onC
         <p className="wb-popover-title">{label}</p>
         <div className="wb-choice">
           <button type="button" className="wb-choice-btn is-together" onClick={() => onChoose?.('together')}>
-            <span className="material-symbols-outlined" aria-hidden>link</span>
+            <TogetherIcon size={20} />
             {t('Together')}
           </button>
           <button type="button" className="wb-choice-btn is-apart" onClick={() => onChoose?.('separate')}>
-            <span className="material-symbols-outlined" aria-hidden>call_split</span>
+            <ApartIcon size={20} />
             {t('Separate')}
           </button>
         </div>
