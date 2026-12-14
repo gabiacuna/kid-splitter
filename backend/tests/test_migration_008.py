@@ -53,8 +53,8 @@ async def _policies(db) -> set[str]:
     return {r[0] for r in rows.all()}
 
 
-async def test_head_is_008_and_plain_postgres_has_no_realtime_objects(db):
-    assert await _version(db) == "008"
+async def test_head_is_009_and_plain_postgres_has_no_realtime_objects(db):
+    assert await _version(db) == "009"
     assert not await _exists(db, "SELECT 1 FROM pg_namespace WHERE nspname IN ('realtime', 'kid_private')")
     assert await _policies(db) == set()
 

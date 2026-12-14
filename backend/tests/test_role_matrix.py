@@ -190,7 +190,8 @@ async def test_list_cohorts_shows_my_role_and_owner(world, client_as, actor, exp
     assert set(by_id) == {world.cohort.id}
     cohort = by_id[world.cohort.id]
     assert cohort["my_role"] == expected_role
-    assert cohort["owner"] == {"email": world.owner.email, "school_name": world.owner.school_name}
+    assert cohort["owner"] == {"email": world.owner.email, "school_name": world.owner.school_name,
+                               "display_name": world.owner.display_name}
 
 
 async def test_list_cohorts_for_stranger_shows_only_own_cohort(world, client_as):
@@ -220,7 +221,8 @@ async def test_create_cohort_response_carries_owner_role(world, client_as):
     assert resp.status_code == 201, resp.text
     body = resp.json()
     assert body["my_role"] == "owner"
-    assert body["owner"] == {"email": world.stranger.email, "school_name": world.stranger.school_name}
+    assert body["owner"] == {"email": world.stranger.email, "school_name": world.stranger.school_name,
+                             "display_name": world.stranger.display_name}
 
 
 async def test_share_links_list_only_shared_solutions_for_owner(world, client_as, db):

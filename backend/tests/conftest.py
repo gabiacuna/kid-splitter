@@ -104,13 +104,18 @@ async def db(migrated_db_url):
 
 @pytest.fixture
 async def make_teacher(db):
-    """async make_teacher(email=None, school="Colegio Test") -> Teacher (committed)."""
+    """async make_teacher(email=None, school="Colegio Test", display_name=None) -> Teacher (committed).
+
+    display_name None is a teacher from before display names existed."""
     from app.models.teacher import Teacher
 
-    async def _make(email: str | None = None, school: str = "Colegio Test") -> Teacher:
+    async def _make(
+        email: str | None = None, school: str = "Colegio Test", display_name: str | None = None,
+    ) -> Teacher:
         teacher = Teacher(
             email=email or f"teacher-{uuid.uuid4().hex[:10]}@test.cl",
             school_name=school,
+            display_name=display_name,
         )
         db.add(teacher)
         await db.commit()

@@ -53,6 +53,7 @@ async def test_owner_lists_members_owner_first_with_email_and_school(world, clie
     assert body[0] == {
         "teacher_id": world.owner.id,
         "email": "owner@test.cl",
+        "display_name": None,
         "school_name": "Colegio Owner",
         "role": "owner",
         "joined_at": body[0]["joined_at"],
