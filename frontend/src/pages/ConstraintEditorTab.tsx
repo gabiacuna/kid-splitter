@@ -466,10 +466,12 @@ interface RowProps<T> {
   commentCount?: number;
   canComment?: boolean;
   onComment?: (kind: Kind, id: string) => void;
+  /** Briefly outlined after a thread's "Go to rule" link (see the jump effects in ConstraintEditorTab). */
+  flashed?: boolean;
 }
 
 // Memoised: a CSV import can create hundreds of rows, each with a full student list.
-const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated, readOnly, serverRow, commentCount, canComment, onComment }:
+const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, badgeId, badgeSeverity, onRemoved, onCreated, readOnly, serverRow, commentCount, canComment, onComment, flashed }:
   RowProps<BinaryDraft> & { badgeId?: number; badgeSeverity?: 'hard' | 'soft' }) {
   const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs, focusProps } =
     useConstraintRow('binary', draft, cohortId, isBinaryComplete, binaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id), serverRow);
@@ -477,7 +479,8 @@ const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, b
   const { editor, addedBy } = useRuleLive(c.id ? `binary:${c.id}` : null);
   return (
     <div
-      className={`constraint-row binary${badgeId ? ` conflict conflict-${badgeSeverity}` : ''}${incomplete ? ' incomplete' : ''}${editor ? ` is-live-editing presence-tone-${editor.tone}` : ''}`}
+      id={c.id ? `rule-binary-${c.id}` : undefined}
+      className={`constraint-row binary${badgeId ? ` conflict conflict-${badgeSeverity}` : ''}${incomplete ? ' incomplete' : ''}${editor ? ` is-live-editing presence-tone-${editor.tone}` : ''}${flashed ? ' is-targeted' : ''}`}
       {...focusProps}
     >
       <LiveChip editor={editor} addedBy={addedBy} />
@@ -510,7 +513,7 @@ const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, b
   );
 });
 
-const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, onCreated, readOnly, serverRow, commentCount, canComment, onComment }: RowProps<UnaryDraft>) {
+const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onRemoved, onCreated, readOnly, serverRow, commentCount, canComment, onComment, flashed }: RowProps<UnaryDraft>) {
   const { c, update, error, deleting, handleDelete, incomplete, conflict, keepMine, takeTheirs, focusProps } =
     useConstraintRow('unary', draft, cohortId, isUnaryComplete, unaryBody, () => onRemoved(rowKey), (id) => onCreated?.(rowKey, id), serverRow);
   const needsParam = needsTagParam(c.type);
@@ -527,7 +530,8 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
   const shownType = c.type === 'max_conflict_peers' ? 'max_flagged_peers' : c.type;
   return (
     <div
-      className={`constraint-row unary${incomplete ? ' incomplete' : ''}${editor ? ` is-live-editing presence-tone-${editor.tone}` : ''}`}
+      id={c.id ? `rule-unary-${c.id}` : undefined}
+      className={`constraint-row unary${incomplete ? ' incomplete' : ''}${editor ? ` is-live-editing presence-tone-${editor.tone}` : ''}${flashed ? ' is-targeted' : ''}`}
       {...focusProps}
     >
       <LiveChip editor={editor} addedBy={addedBy} />
@@ -638,12 +642,14 @@ function ConflictBanner({ groups, binary, students }: { groups: ConflictGroup[];
 let _tempKey = 0;
 const newKey = () => `new-${++_tempKey}`;
 
-export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnly = false, commentCounts, canComment = false, onComment }: {
+export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnly = false, commentCounts, canComment = false, onComment, jumpTo }: {
   cohortId: string; onGoToSolutions?: () => void; readOnly?: boolean;
   /** Comment mode: open threads per "<type>:<id>". Undefined hides the bubbles. */
   commentCounts?: Record<string, number>;
   canComment?: boolean;
   onComment?: (kind: Kind, id: string) => void;
+  /** Scroll to this rule and flash it. `n` changes on every request, so the same rule can be asked for again. */
+  jumpTo?: { kind: Kind; id: string; n: number } | null;
 }) {
   const qc = useQueryClient();
   const t = useT();
@@ -690,6 +696,30 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
   const unaryCount = unaryRows?.length ?? 0;
   // Collapsed by default; opens on its own only if the cohort already uses advanced rules.
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  // "Go to rule": open the advanced section if needed, scroll the row to the top, then flash it.
+  const [pendingJump, setPendingJump] = useState<{ id: string; n: number } | null>(null);
+  const [flash, setFlash] = useState<{ id: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!jumpTo) return;
+    if (jumpTo.kind === 'unary') setAdvancedOpen(true);
+    setPendingJump({ id: `rule-${jumpTo.kind}-${jumpTo.id}`, n: jumpTo.n });
+  }, [jumpTo]);
+  useEffect(() => {
+    if (!pendingJump) return;
+    // Runs after the commit that opened the advanced section, so the row is in the layout.
+    const el = document.getElementById(pendingJump.id);
+    if (el) {
+      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+      el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+      setFlash(pendingJump);
+    }
+    setPendingJump(null);
+  }, [pendingJump]);
+  useEffect(() => {
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), 2000);
+    return () => clearTimeout(timer);
+  }, [flash]);
   const autoOpened = useRef(false);
   useEffect(() => {
     if (!autoOpened.current && constraintData) {
@@ -901,6 +931,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
               commentCount={commentCounts ? commentCounts[`binary:${r.value.id}`] ?? 0 : undefined}
               canComment={canComment}
               onComment={onComment}
+              flashed={!!flash && flash.id === `rule-binary-${r.value.id}`}
             />
           );
         })}
@@ -933,6 +964,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
               commentCount={commentCounts ? commentCounts[`unary:${r.value.id}`] ?? 0 : undefined}
               canComment={canComment}
               onComment={onComment}
+              flashed={!!flash && flash.id === `rule-unary-${r.value.id}`}
             />
           ))}
           {!readOnly && (

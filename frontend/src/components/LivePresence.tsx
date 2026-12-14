@@ -3,12 +3,12 @@ import { initials } from '../lib/avatars';
 import type { Person } from '../hooks/useCohortChannel';
 
 /** One person's initials in their colour (`presence-tone-N` sets --presence). */
-export function PersonAvatar({ person, size = 'md' }: { person: Pick<Person, 'email' | 'tone' | 'name' | 'isMe'>; size?: 'sm' | 'md' }) {
+export function PersonAvatar({ person, size = 'md' }: { person: Pick<Person, 'email' | 'displayName' | 'tone' | 'name' | 'isMe'>; size?: 'sm' | 'md' }) {
   const t = useT();
   const label = person.isMe ? t('{name} (you)', { name: person.name }) : person.name;
   return (
     <span className={`presence-avatar presence-tone-${person.tone}${size === 'sm' ? ' is-small' : ''}`} title={label} aria-label={label} role="img">
-      {initials(person.email)}
+      {initials({ display_name: person.displayName, email: person.email })}
     </span>
   );
 }

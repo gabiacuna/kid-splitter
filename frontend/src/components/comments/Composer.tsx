@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { CohortMember, CommentSuggestion } from '../../lib/types';
-import { COMMENT_MAX_LENGTH, diffSuggestion, localPart, mentionIdsIn, type CurrentRule } from '../../lib/comments';
+import { COMMENT_MAX_LENGTH, diffSuggestion, mentionIdsIn, type CurrentRule } from '../../lib/comments';
+import { displayName } from '../../lib/avatars';
 import { useT } from '../../i18n';
 
 const MAX_OPTIONS = 6;
@@ -45,7 +46,9 @@ export default function Composer({ label, placeholder, submitLabel, members, com
   const options = useMemo(() => {
     if (!mention) return [];
     const q = mention.query.toLowerCase();
-    return members.filter((m) => m.email.toLowerCase().includes(q)).slice(0, MAX_OPTIONS);
+    return members
+      .filter((m) => displayName(m).toLowerCase().includes(q) || m.email.toLowerCase().includes(q))
+      .slice(0, MAX_OPTIONS);
   }, [mention, members]);
   const open = options.length > 0;
   const active = Math.min(activeIndex, Math.max(0, options.length - 1));
@@ -62,7 +65,8 @@ export default function Composer({ label, placeholder, submitLabel, members, com
   function onChange(value: string, caret: number) {
     setText(value);
     setError(null);
-    const m = /(?:^|\s)@([\w.-]*)$/.exec(value.slice(0, caret));
+    // Names can have spaces ("@María José"), so the query runs to the caret, up to the next "@".
+    const m = /(?:^|\s)@([^@\n]{0,40})$/.exec(value.slice(0, caret));
     setMention(m ? { start: caret - m[1].length - 1, query: m[1] } : null);
     setActiveIndex(0);
   }
@@ -70,7 +74,7 @@ export default function Composer({ label, placeholder, submitLabel, members, com
   function pick(m: CohortMember) {
     if (!mention) return;
     const caret = taRef.current?.selectionStart ?? text.length;
-    const insert = `@${localPart(m.email)} `;
+    const insert = `@${displayName(m)} `;
     const next = text.slice(0, mention.start) + insert + text.slice(caret);
     const pos = mention.start + insert.length;
     setText(next);
@@ -146,7 +150,8 @@ export default function Composer({ label, placeholder, submitLabel, members, com
                 onMouseDown={(e) => { e.preventDefault(); pick(m); }}
                 onMouseEnter={() => setActiveIndex(i)}
               >
-                {m.email}
+                <span className="mention-option-name">{displayName(m)}</span>
+                <span className="mention-option-email">{m.email}</span>
               </li>
             ))}
           </ul>

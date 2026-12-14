@@ -8,8 +8,10 @@ import AuthShell from '../components/AuthShell';
 import { errorDetail, httpStatus, isNetworkError } from '../lib/errors';
 import { EyeIcon, EyeOffIcon } from '../components/Icons';
 import { nextQuery, safeNext } from '../lib/next';
+import { checkDisplayName, DISPLAY_NAME_MAX } from '../lib/avatars';
 
 interface FieldErrors {
+  display_name?: string;
   school_name?: string;
   email?: string;
   password?: string;
@@ -23,6 +25,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = safeNext(searchParams.get('next'));
+  const [displayName, setDisplayName] = useState('');
   const [schoolName, setSchoolName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,6 +40,12 @@ export default function RegisterPage() {
   if (teacher) return <Navigate to={next} replace />;
 
   function validateField(name: string, value: string): string {
+    if (name === 'display_name') {
+      const problem = checkDisplayName(value);
+      if (problem === 'empty') return t('Enter your name.');
+      if (problem === 'long') return t('Use {n} characters or fewer.', { n: DISPLAY_NAME_MAX });
+      if (problem === 'chars') return t('Use plain text, without line breaks.');
+    }
     if (name === 'school_name' && !value.trim()) return t('School name is required.');
     if (name === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return t('Enter a valid email.');
     if (name === 'password' && value.length < 8) return t('Password must be at least 8 characters.');
@@ -53,6 +62,7 @@ export default function RegisterPage() {
     e.preventDefault();
     const errs: FieldErrors = {};
     const fields = [
+      { name: 'display_name', value: displayName },
       { name: 'school_name', value: schoolName },
       { name: 'email', value: email },
       { name: 'password', value: password },
@@ -67,7 +77,7 @@ export default function RegisterPage() {
     setServerError('');
     setLoading(true);
     try {
-      const res = await api.post('/auth/register', { email, password, school_name: schoolName });
+      const res = await api.post('/auth/register', { email, password, school_name: schoolName, display_name: displayName.trim() });
       if (res.data.needs_confirmation) {
         setDone(true);
       } else {
@@ -90,7 +100,8 @@ export default function RegisterPage() {
         const errs: FieldErrors = {};
         for (const d of detail as { loc?: unknown[] }[]) {
           const field = d.loc?.[d.loc.length - 1];
-          if (field === 'email') errs.email = t('Enter a valid email.');
+          if (field === 'display_name') errs.display_name = t('Enter your name.');
+          else if (field === 'email') errs.email = t('Enter a valid email.');
           else if (field === 'password') errs.password = t('Password must be at least 8 characters.');
           else if (field === 'school_name') errs.school_name = t('School name is required.');
         }
@@ -138,6 +149,25 @@ export default function RegisterPage() {
       <h1 className="auth-title">{t('Create account')}</h1>
       <p className="auth-subtitle">{t('Get started in seconds')}</p>
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
+        <div className="form-field">
+          <label className="form-label" htmlFor={`${id}-display-name`}>{t('Your name')}</label>
+          <input
+            id={`${id}-display-name`}
+            type="text"
+            required
+            maxLength={DISPLAY_NAME_MAX}
+            autoComplete="given-name"
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
+            onBlur={(e) => handleBlur('display_name', e.target.value)}
+            disabled={loading}
+            placeholder="Ana"
+            {...field('display_name')}
+            aria-describedby={`${id}-display-name-hint${fieldErrors.display_name ? ` ${id}-display_name-err` : ''}`}
+          />
+          <span id={`${id}-display-name-hint`} className="form-hint">{t('What colleagues will see, e.g. Ana')}</span>
+          {err('display_name')}
+        </div>
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-school`}>{t('School name')}</label>
           <input

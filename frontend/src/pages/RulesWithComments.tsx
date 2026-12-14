@@ -49,6 +49,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
   const [status, setStatus] = useState<CommentStatus>('open');
   const [focus, setFocus] = useState<{ kind: 'binary' | 'unary'; id: string } | null>(null);
   const [focusKey, setFocusKey] = useState(0);
+  const [jump, setJump] = useState<{ kind: 'binary' | 'unary'; id: string; n: number } | null>(null);
 
   const { data: constraints } = useQuery<Constraints>({
     queryKey: ['constraints', cohortId],
@@ -90,6 +91,13 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
     setFocusKey((k) => k + 1);
   }, []);
 
+  // A thread's "Go to rule": show that rule's threads, and scroll its row into view (no caret move).
+  const goToRule = useCallback((kind: 'binary' | 'unary', id: string) => {
+    setStatus('open');
+    setFocus({ kind, id });
+    setJump((j) => ({ kind, id, n: (j?.n ?? 0) + 1 }));
+  }, []);
+
   return (
     <div className="rules-comments">
       <div className="rules-toolbar">
@@ -97,8 +105,6 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
           <button type="button" aria-pressed={view === 'list'} onClick={() => onViewChange('list')}>{t('List')}</button>
           <button type="button" aria-pressed={view === 'board'} onClick={() => onViewChange('board')}>{t('Whiteboard')}</button>
         </div>
-      </div>
-      <div className="comments-toolbar">
         <label className="comments-switch">
           <input
             type="checkbox"
@@ -133,6 +139,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
               commentCounts={commentMode ? comments.summary.data?.by_target ?? {} : undefined}
               canComment={canComment}
               onComment={commentMode ? onComment : undefined}
+              jumpTo={jump}
             />
           )}
         </div>
@@ -147,6 +154,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
             onClearRule={() => setFocus(null)}
             currentOf={currentOf}
             focusKey={focusKey}
+            onGoToRule={goToRule}
           />
         )}
       </div>

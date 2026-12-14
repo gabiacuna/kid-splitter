@@ -16,6 +16,7 @@ import ErrorState from '../components/ErrorState';
 import { httpStatus, loadErrorMessage } from '../lib/errors';
 import { LiveContext, useCohortChannel, type Person, type PresenceTab } from '../hooks/useCohortChannel';
 import { LiveUnavailableHint, PersonAvatar, PresenceStack } from '../components/LivePresence';
+import { displayName } from '../lib/avatars';
 
 type Tab = 'students' | 'constraints' | 'solutions';
 
@@ -269,7 +270,7 @@ export default function CohortDetailPage() {
                 {n === 1 ? t('{n} student', { n }) : t('{n} students', { n })} · {numClasses === 1 ? t('{n} class', { n: numClasses }) : t('{n} classes', { n: numClasses })}
               </span>
               {!isOwner && (
-                <span>{t('Shared by {email} · {role}', { email: cohort.owner.email, role: roleName(cohort.my_role, t) })}</span>
+                <span>{t('Shared by {name} · {role}', { name: displayName(cohort.owner), role: roleName(cohort.my_role, t) })}</span>
               )}
             </div>
           </div>

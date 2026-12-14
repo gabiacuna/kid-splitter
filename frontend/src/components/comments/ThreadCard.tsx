@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Comment, CommentThread, CohortMember } from '../../lib/types';
-import { authorName, avatarTone, initialsOf, type CurrentRule } from '../../lib/comments';
+import { authorName, type CurrentRule } from '../../lib/comments';
+import { avatarTone, initials } from '../../lib/avatars';
 import { timeAgo } from '../../lib/timeAgo';
 import { useT } from '../../i18n';
 import type { translate } from '../../i18n';
@@ -30,6 +31,8 @@ interface Props {
   onApply: (thread: CommentThread) => void;
   onDismiss: (thread: CommentThread) => void;
   onDelete: (comment: Comment) => void;
+  /** Set when the thread is about a live rule: the header becomes a button that shows it. */
+  onGoToRule?: () => void;
 }
 
 /** What a thread is about, in the panel's own words. */
@@ -52,7 +55,7 @@ function CommentLine({ c, meId, canDelete, confirming, onAskDelete, onConfirmDel
   return (
     <li className={`comment-line${c.deleted ? ' is-deleted' : ''}`}>
       <span className={`comment-avatar comment-avatar--${email ? avatarTone(email) : 1}`} aria-hidden="true">
-        {email ? initialsOf(email) : '?'}
+        {c.author ? initials(c.author) : '?'}
       </span>
       <div className="comment-main">
         <div className="comment-meta">
@@ -79,7 +82,7 @@ function CommentLine({ c, meId, canDelete, confirming, onAskDelete, onConfirmDel
 }
 
 /** One top-level comment with its replies, its suggestion, and the thread actions. */
-export default function ThreadCard({ thread, members, current, perms, busy, onReply, onResolve, onApply, onDismiss, onDelete }: Props) {
+export default function ThreadCard({ thread, members, current, perms, busy, onReply, onResolve, onApply, onDismiss, onDelete, onGoToRule }: Props) {
   const t = useT();
   const [replying, setReplying] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -92,11 +95,24 @@ export default function ThreadCard({ thread, members, current, perms, busy, onRe
   const canDeleteComment = (c: Comment) => (!!c.author && c.author.teacher_id === perms.meId) || perms.isOwner;
 
   const all = [thread, ...thread.replies];
+  const title = targetTitle(thread, current, t);
+  const linkable = !!onGoToRule && (thread.target_type === 'binary' || thread.target_type === 'unary') && !!thread.target_id && !thread.target_deleted;
 
   return (
-    <article className={`thread-card${resolved ? ' is-resolved' : ''}`} aria-label={targetTitle(thread, current, t)}>
+    <article className={`thread-card${resolved ? ' is-resolved' : ''}`} aria-label={title}>
       <header className="thread-head">
-        <span className="thread-target">{targetTitle(thread, current, t)}</span>
+        {linkable ? (
+          <button
+            type="button"
+            className="thread-target thread-target-link"
+            onClick={onGoToRule}
+            aria-label={thread.target_label ? t('Go to rule {name}', { name: thread.target_label }) : t('Go to this rule')}
+          >
+            {title}
+          </button>
+        ) : (
+          <span className="thread-target">{title}</span>
+        )}
         {resolved && thread.resolved_by && (
           <span className="thread-resolved">{t('Resolved by {name}', { name: authorName(thread.resolved_by, perms.meId, t) })}</span>
         )}

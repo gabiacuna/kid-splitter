@@ -1,6 +1,8 @@
 export interface Teacher {
   id: string;
   email: string;
+  /** Short name colleagues see (e.g. "Ana"). Null for accounts that haven't set one yet. */
+  display_name: string | null;
   school_name: string;
 }
 
@@ -15,6 +17,7 @@ export interface CohortPlanItem {
   name: string;
   outcome: 'transfer' | 'delete';
   transfer_to_email: string | null;
+  transfer_to_display_name: string | null;
 }
 
 /** What deleting the account would remove (GET /account/summary). Counts cover only cohorts that get deleted. */
@@ -39,12 +42,13 @@ export interface Cohort {
   created_at: string;
   updated_at: string;
   my_role: Role;
-  owner: { email: string; school_name: string };
+  owner: { email: string; display_name: string | null; school_name: string };
 }
 
 export interface CohortMember {
   teacher_id: string;
   email: string;
+  display_name: string | null;
   school_name: string;
   role: Role;
   joined_at: string;
@@ -70,6 +74,7 @@ export interface InvitePreview {
   cohort_year: number | null;
   /** Null if the inviter has since deleted their account. */
   inviter_email: string | null;
+  inviter_display_name: string | null;
   inviter_school: string | null;
   role: GrantableRole;
   /** Masked address the invite is for, e.g. `a***@x.cl`. */
@@ -93,6 +98,7 @@ export type Gender = 'boy' | 'girl' | null;
 export interface RowEditor {
   teacher_id: string;
   email: string;
+  display_name: string | null;
 }
 
 /** Every editable row carries a version (bumped by the DB on each write) and who wrote it last. */
@@ -283,6 +289,7 @@ export type CommentTargetType = 'cohort' | 'student' | 'binary' | 'unary' | 'sol
 export interface CommentPerson {
   teacher_id: string;
   email: string;
+  display_name: string | null;
 }
 
 /** Fields a suggestion can change on a rule. Binary rules use type; unary rules use parameter. */

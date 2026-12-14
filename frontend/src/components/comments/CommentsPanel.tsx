@@ -32,10 +32,12 @@ interface Props {
   currentOf: (targetId: string | null) => CurrentRule | null;
   /** Bumped when a bubble is clicked: moves focus to the composer. */
   focusKey: number;
+  /** A thread's "Go to rule" link: shows that rule's threads and scrolls the rule into view. */
+  onGoToRule: (kind: 'binary' | 'unary', id: string) => void;
 }
 
 /** The comments side panel (design board 3A): filters, threads, and the composer. */
-export default function CommentsPanel({ perms, members, comments, status, onStatus, rule, onClearRule, currentOf, focusKey }: Props) {
+export default function CommentsPanel({ perms, members, comments, status, onStatus, rule, onClearRule, currentOf, focusKey, onGoToRule }: Props) {
   const t = useT();
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -104,7 +106,10 @@ export default function CommentsPanel({ perms, members, comments, status, onStat
   } else {
     body = (
       <ul className="thread-list">
-        {list.map((thread) => (
+        {list.map((thread) => {
+          const ruleKind = thread.target_type === 'binary' || thread.target_type === 'unary' ? thread.target_type : null;
+          const ruleId = ruleKind ? thread.target_id : null;
+          return (
           <li key={thread.id}>
             <ThreadCard
               thread={thread}
@@ -117,9 +122,11 @@ export default function CommentsPanel({ perms, members, comments, status, onStat
               onApply={(th) => void act(comments.apply.mutateAsync(th.id), 'Could not apply the suggestion. Try again.', t('Suggestion applied.'))}
               onDismiss={(th) => void act(comments.dismiss.mutateAsync(th.id), 'Could not dismiss the suggestion. Try again.', t('Suggestion dismissed.'))}
               onDelete={deleteComment}
+              onGoToRule={ruleKind && ruleId ? () => onGoToRule(ruleKind, ruleId) : undefined}
             />
           </li>
-        ))}
+          );
+        })}
       </ul>
     );
   }

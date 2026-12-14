@@ -1,4 +1,5 @@
 import { httpStatus } from './errors';
+import { displayName, type PersonLike } from './avatars';
 
 /*
  * Concurrent edits (pure, no React). An autosave sends only the fields that differ from the
@@ -82,8 +83,7 @@ export function readConflict<T>(err: unknown): ConflictResponse<T> | null {
   return { conflicting_fields: data.conflicting_fields, current: data.current };
 }
 
-/** Who changed a row, without a real name: the part of the email before the "@", capitalised. */
-export function editorName(updatedBy: { email: string } | null | undefined): string | null {
-  const local = updatedBy?.email.split('@')[0] ?? '';
-  return local ? local.charAt(0).toUpperCase() + local.slice(1) : null;
+/** Who changed a row, as a name colleagues know them by (null when nobody is recorded). */
+export function editorName(updatedBy: PersonLike | null | undefined): string | null {
+  return updatedBy ? displayName(updatedBy) : null;
 }

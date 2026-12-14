@@ -6,6 +6,7 @@ import api, { accountExportPath } from '../lib/api';
 import type { AccountSummary, Cohort, Teacher } from '../lib/types';
 import { accountSummaryKey, cohortsKey } from '../lib/queryKeys';
 import { canEditRole, roleName } from '../lib/roles';
+import { checkDisplayName, DISPLAY_NAME_MAX, displayName } from '../lib/avatars';
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
 import Nav from '../components/Nav';
@@ -19,13 +20,17 @@ function SchoolSection() {
   const t = useT();
   const { teacher, setTeacher } = useAuth();
   const { showToast } = useToast();
+  const [personName, setPersonName] = useState(teacher?.display_name ?? '');
   const [name, setName] = useState(teacher?.school_name ?? '');
   const [error, setError] = useState('');
+  const [nameError, setNameError] = useState('');
 
   const save = useMutation({
-    mutationFn: (school_name: string) => api.put<Teacher>('/account', { school_name }).then((r) => r.data),
+    // Both fields go every time: the server takes the name and the school together.
+    mutationFn: (body: { display_name: string; school_name: string }) => api.put<Teacher>('/account', body).then((r) => r.data),
     onSuccess: (updated) => {
-      setTeacher(updated); // the nav shows the new name straight away
+      setTeacher(updated); // the nav and every name tag show the new values straight away
+      setPersonName(updated.display_name ?? '');
       setName(updated.school_name);
       showToast(t('Saved'), 'success');
     },
@@ -33,20 +38,40 @@ function SchoolSection() {
   });
 
   const trimmed = name.trim();
-  const unchanged = trimmed === teacher?.school_name;
+  const trimmedName = personName.trim();
+  const unchanged = trimmed === teacher?.school_name && trimmedName === (teacher?.display_name ?? '');
 
   return (
     <section className="card profile-section">
-      <h2 className="profile-heading">{t('School')}</h2>
+      <h2 className="profile-heading">{t('Your details')}</h2>
       <form
         className="profile-form"
         onSubmit={(e) => {
           e.preventDefault();
+          const problem = checkDisplayName(personName);
+          if (problem) {
+            setNameError(problem === 'empty' ? t('Enter your name.') : problem === 'long' ? t('Use {n} characters or fewer.', { n: DISPLAY_NAME_MAX }) : t('Use plain text, without line breaks.'));
+            return;
+          }
           if (!trimmed) { setError(t('School name is required.')); return; }
           setError('');
-          save.mutate(trimmed);
+          setNameError('');
+          save.mutate({ display_name: trimmedName, school_name: trimmed });
         }}
       >
+        <div className="form-field">
+          <label className="form-label" htmlFor="profile-name">{t('Name')}</label>
+          <input
+            id="profile-name" type="text" value={personName} maxLength={DISPLAY_NAME_MAX}
+            autoComplete="given-name"
+            aria-invalid={!!nameError}
+            aria-describedby={nameError ? 'profile-name-hint profile-name-err' : 'profile-name-hint'}
+            onChange={(e) => { setPersonName(e.target.value); setNameError(''); }}
+            disabled={save.isPending}
+          />
+          <span id="profile-name-hint" className="form-hint">{t('What colleagues will see, e.g. Ana')}</span>
+          {nameError && <span id="profile-name-err" className="form-error" role="alert">{nameError}</span>}
+        </div>
         <div className="form-field">
           <label className="form-label" htmlFor="profile-school">{t('School name')}</label>
           <input
@@ -243,7 +268,7 @@ function DeleteAccountModal({ onClose, onExport }: { onClose: () => void; onExpo
                 {summary.cohort_plan.map((p) => (
                   <li key={p.cohort_id}>
                     {p.outcome === 'transfer' && p.transfer_to_email
-                      ? t('{name} will pass to {email}', { name: p.name, email: p.transfer_to_email })
+                      ? t('{name} will pass to {person}', { name: p.name, person: displayName({ display_name: p.transfer_to_display_name, email: p.transfer_to_email }) })
                       : t('{name} will be deleted', { name: p.name })}
                   </li>
                 ))}

@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient, type QueryKey } from '@tanstack/react-query';
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { avatarTone } from '../lib/avatars';
-import { editorName } from '../lib/concurrency';
+import { avatarTone, displayName } from '../lib/avatars';
 import { allCohortKeys, asChangeEvent, getRealtimeClient, keysForChange, type CursorMessage } from '../lib/realtime';
 import { useAuth } from './useAuth';
 
@@ -12,12 +11,15 @@ export type LiveStatus = 'idle' | 'connecting' | 'live' | 'unavailable';
 export type PresenceTab = 'students' | 'constraints' | 'solutions' | 'board';
 
 /** One open tab: presence is per tab, so a teacher with two tabs open has two sessions. */
-interface Session { key: string; teacherId: string; email: string; tab: PresenceTab | null; editing: string | null }
+interface Session { key: string; teacherId: string; email: string; displayName: string | null; tab: PresenceTab | null; editing: string | null }
 
 /** One teacher, however many tabs they have open. */
 export interface Person {
   teacherId: string;
   email: string;
+  /** The display name as the teacher set it (null if not set). */
+  displayName: string | null;
+  /** What to call them: the display name, else the email's local part. */
   name: string;
   tone: number;
   isMe: boolean;
@@ -59,6 +61,7 @@ function readSessions(state: Record<string, unknown[]>): Session[] {
         key,
         teacherId: m.teacher_id,
         email: m.email,
+        displayName: typeof m.display_name === 'string' && m.display_name.trim() ? m.display_name : null,
         tab: typeof m.tab === 'string' ? (m.tab as PresenceTab) : null,
         editing: typeof m.editing === 'string' ? m.editing : null,
       });
@@ -88,6 +91,7 @@ export function useCohortChannel(cohortId: string, { enabled, tab }: { enabled: 
   const { teacher } = useAuth();
   const me = teacher?.id;
   const myEmail = teacher?.email ?? '';
+  const myDisplayName = teacher?.display_name ?? null;
   const [status, setStatus] = useState<LiveStatus>('idle');
   const [sessions, setSessions] = useState<Session[]>([]);
   const [editing, setEditingState] = useState<string | null>(null);
@@ -143,7 +147,7 @@ export function useCohortChannel(cohortId: string, { enabled, tab }: { enabled: 
 
     const trackNow = () => {
       if (!channelRef.current || !joinedRef.current) return;
-      void channelRef.current.track({ teacher_id: me, email: myEmail, tab: tabRef.current, editing: editingRef.current });
+      void channelRef.current.track({ teacher_id: me, email: myEmail, display_name: myDisplayName, tab: tabRef.current, editing: editingRef.current });
     };
 
     setStatus('connecting');
@@ -205,21 +209,21 @@ export function useCohortChannel(cohortId: string, { enabled, tab }: { enabled: 
       if (channel && client) void client.removeChannel(channel);
       setSessions([]);
     };
-  }, [enabledNow, cohortId, me, myEmail, tabId, rejoinCount, qc, addRecent]);
+  }, [enabledNow, cohortId, me, myEmail, myDisplayName, tabId, rejoinCount, qc, addRecent]);
 
   // Presence follows this tab's page and focused rule.
   useEffect(() => {
     if (!joinedRef.current || !channelRef.current) return;
-    void channelRef.current.track({ teacher_id: me, email: myEmail, tab, editing });
-  }, [status, tab, editing, me, myEmail, rejoinCount]);
+    void channelRef.current.track({ teacher_id: me, email: myEmail, display_name: myDisplayName, tab, editing });
+  }, [status, tab, editing, me, myEmail, myDisplayName, rejoinCount]);
 
   const people = useMemo<Person[]>(() => {
     const byId = new Map<string, Person>();
-    const person = (teacherId: string, email: string): Person => {
+    const person = (teacherId: string, email: string, dn: string | null): Person => {
       let p = byId.get(teacherId);
       if (!p) {
         p = {
-          teacherId, email, name: editorName({ email }) ?? email, tone: avatarTone(email),
+          teacherId, email, displayName: dn, name: displayName({ display_name: dn, email }), tone: avatarTone(email),
           isMe: teacherId === me, tabs: [], editing: null,
         };
         byId.set(teacherId, p);
@@ -227,19 +231,19 @@ export function useCohortChannel(cohortId: string, { enabled, tab }: { enabled: 
       return p;
     };
     for (const s of sessions) {
-      const p = person(s.teacherId, s.email);
+      const p = person(s.teacherId, s.email, s.displayName);
       if (s.tab && !p.tabs.includes(s.tab)) p.tabs.push(s.tab);
       if (s.editing && !p.isMe) p.editing = s.editing;
     }
     if (me) {
       // Our own state is local and current; the presence list may lag a little behind it.
-      const self = person(me, myEmail);
+      const self = person(me, myEmail, myDisplayName);
       if (!self.tabs.includes(tab)) self.tabs.push(tab);
       self.editing = editing;
     }
     const list = [...byId.values()];
     return list.sort((a, b) => Number(b.isMe) - Number(a.isMe) || a.name.localeCompare(b.name));
-  }, [sessions, me, myEmail, tab, editing]);
+  }, [sessions, me, myEmail, myDisplayName, tab, editing]);
 
   const peopleOn = useCallback((t: PresenceTab) => people.filter((p) => p.tabs.includes(t)), [people]);
   const editorOf = useCallback(

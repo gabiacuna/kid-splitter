@@ -10,6 +10,7 @@ import AuthShell from '../components/AuthShell';
 import ErrorState from '../components/ErrorState';
 import { httpStatus, isNetworkError, loadErrorMessage } from '../lib/errors';
 import { roleHelp, roleName } from '../lib/roles';
+import { displayName } from '../lib/avatars';
 
 /** `/invite/:token`: preview an invite, then accept it while signed in as the invited address. */
 export default function InvitePage() {
@@ -82,8 +83,11 @@ export default function InvitePage() {
   }
 
   const cohortLabel = preview.cohort_year ? `${preview.cohort_name} ${preview.cohort_year}` : preview.cohort_name;
-  const inviter = preview.inviter_email
-    ? (preview.inviter_school ? `${preview.inviter_email} (${preview.inviter_school})` : preview.inviter_email)
+  const inviterName = preview.inviter_email
+    ? displayName({ display_name: preview.inviter_display_name, email: preview.inviter_email })
+    : null;
+  const inviter = inviterName
+    ? (preview.inviter_school ? `${inviterName} (${preview.inviter_school})` : inviterName)
     : t('A former member');
 
   let body: React.ReactNode;

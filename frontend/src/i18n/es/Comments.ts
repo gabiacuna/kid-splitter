@@ -3,6 +3,8 @@ export default {
   'Comments': 'Comentarios',
   '{n} open': '{n} abiertos',
   'Comment mode': 'Modo comentario',
+  'Go to rule {name}': 'Ir a la regla {name}',
+  'Go to this rule': 'Ir a esta regla',
   '{n} new': '{n} nuevos',
   'Open threads': 'Abiertos',
   'Resolved threads': 'Resueltos',

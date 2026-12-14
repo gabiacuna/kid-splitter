@@ -6,7 +6,7 @@ import type { Cohort, CohortMember, CreatedInvite, GrantableRole, PendingInvite,
 import { cohortKey, cohortsKey, invitesKey, membersKey, shareLinksKey } from '../lib/queryKeys';
 import { httpStatus, isNetworkError } from '../lib/errors';
 import { variantName } from '../lib/solutions';
-import { avatarTone, initials } from '../lib/avatars';
+import { avatarTone, displayName, initials } from '../lib/avatars';
 import { timeAgo } from '../lib/timeAgo';
 import { translate, useT } from '../i18n';
 import { useAuth } from '../hooks/useAuth';
@@ -53,9 +53,9 @@ function orderMembers(list: CohortMember[], meId: string | undefined): CohortMem
   return [...list].sort((a, b) => rank(a) - rank(b) || new Date(a.joined_at).getTime() - new Date(b.joined_at).getTime());
 }
 
-function Avatar({ email }: { email: string }) {
+function Avatar({ person }: { person: CohortMember }) {
   return (
-    <span className={`share-cohort-avatar share-cohort-avatar--${avatarTone(email)}`} aria-hidden="true">{initials(email)}</span>
+    <span className={`share-cohort-avatar share-cohort-avatar--${avatarTone(person.email)}`} aria-hidden="true">{initials(person)}</span>
   );
 }
 
@@ -285,17 +285,17 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
     const canManage = isOwner && !isOwnerRow;
     const removeKey = `remove:${m.teacher_id}`;
     const transferKey = `transfer:${m.teacher_id}`;
-    const primary = isMe ? t('You') : m.email;
+    const name = displayName(m);
+    // The name is the line people scan for; the email and school come second.
+    const primary = isMe ? t('{name} (you)', { name }) : name;
     const secondary = isMe && isOwner
       ? t('You created this cohort')
-      : isMe
-        ? [m.email, m.school_name].filter(Boolean).join(' · ')
-        : m.school_name;
+      : [m.email, m.school_name].filter(Boolean).join(' · ');
 
     return (
       <li key={m.teacher_id} className="share-cohort-row">
         <div className="share-cohort-row-main">
-          <Avatar email={m.email} />
+          <Avatar person={m} />
           <span className="share-cohort-row-text">
             <span className="share-cohort-row-primary">{primary}</span>
             {secondary && <span className="share-cohort-row-secondary">{secondary}</span>}
@@ -305,7 +305,7 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
               <select
                 className="share-cohort-select"
                 value={m.role}
-                aria-label={t('Permission for {email}', { email: m.email })}
+                aria-label={t('Permission for {name}', { name })}
                 disabled={roleMutation.isPending}
                 onChange={(e) => {
                   const v = e.target.value;
@@ -328,12 +328,12 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
           </span>
         </div>
         {renderConfirm(removeKey, confirming === removeKey ? {
-          message: t('Remove {email}? They lose access to this cohort.', { email: m.email }),
+          message: t('Remove {name}? They lose access to this cohort.', { name }),
           actionLabel: t('Remove'), danger: true, busy: removeMutation.isPending,
           onConfirm: () => removeMutation.mutate(m.teacher_id), onCancel: () => setConfirming(null),
         } : null)}
         {renderConfirm(transferKey, confirming === transferKey ? {
-          message: t('{email} becomes the owner. You become an editor: you can still edit students and rules, but only the owner can manage members, sharing or deleting the cohort.', { email: m.email }),
+          message: t('{name} becomes the owner. You become an editor: you can still edit students and rules, but only the owner can manage members, sharing or deleting the cohort.', { name }),
           actionLabel: t('Make owner'), busy: transferMutation.isPending,
           onConfirm: () => transferMutation.mutate(m.teacher_id), onCancel: () => setConfirming(null),
         } : null)}

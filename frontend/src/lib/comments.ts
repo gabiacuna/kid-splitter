@@ -1,39 +1,30 @@
 import type { BinaryConstraint, CohortMember, CommentPerson, CommentSuggestion, UnaryConstraint } from './types';
 import type { translate } from '../i18n';
 import { httpStatus, isNetworkError } from './errors';
+import { displayName } from './avatars';
 
 type T = typeof translate;
 
 export const COMMENT_MAX_LENGTH = 2000;
-const AVATAR_TONES = 4;
 
 /** Key of a comment target in the summary's `by_target` map: "binary:<id>". */
 export const targetKey = (type: string, id: string) => `${type}:${id}`;
 
-/** The part of an email before the "@": the name people write after "@" in a comment. */
-export const localPart = (email: string) => email.split('@')[0] || email;
+export const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Initials from the email's local part: ana.torres → AT, maria → MA. */
-export function initialsOf(email: string): string {
-  const local = localPart(email);
-  const parts = local.split(/[._-]+/).filter(Boolean);
-  const [first = '', second = ''] = parts;
-  const letters = parts.length >= 2 ? first.charAt(0) + second.charAt(0) : local.slice(0, 2);
-  return letters.toUpperCase() || '?';
+/**
+ * A mention is "@" + the person's display name. The name must end at a word boundary, so "@Ana"
+ * doesn't count inside "@Anabel". Names can contain spaces ("@María José").
+ */
+export function hasMention(body: string, name: string): boolean {
+  return new RegExp(`@${escapeRegExp(name)}(?![\\p{L}\\p{N}_-])`, 'u').test(body);
 }
 
-/** Same email, same avatar colour (1–4). */
-export function avatarTone(email: string): number {
-  let hash = 0;
-  for (const ch of email) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return (hash % AVATAR_TONES) + 1;
-}
-
-/** "Tú" for me, the email's local part for anyone else, "Alguien" if the author's account is gone. */
+/** "Tú" for me, the display name for anyone else, "Alguien" if the author's account is gone. */
 export function authorName(author: CommentPerson | null, meId: string | undefined, t: T): string {
   if (!author) return t('A former member');
   if (author.teacher_id === meId) return t('You');
-  return localPart(author.email);
+  return displayName(author);
 }
 
 /** A rule's current values, as the suggestion box needs them to show "from → to". */
@@ -82,9 +73,9 @@ export function diffSuggestion(draft: CommentSuggestion, current: CurrentRule | 
   return out;
 }
 
-/** Mentions in `body` whose "@name" is typed in it, as the ids the server expects. */
+/** Mentions in `body` whose "@Name" is typed in it, as the ids the server expects. */
 export function mentionIdsIn(body: string, members: CohortMember[]): string[] {
-  return members.filter((m) => body.includes(`@${localPart(m.email)}`)).map((m) => m.teacher_id);
+  return members.filter((m) => hasMention(body, displayName(m))).map((m) => m.teacher_id);
 }
 
 /** One plain sentence for a failed comment action. */

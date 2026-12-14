@@ -10,6 +10,7 @@ import { cohortTint } from '../lib/cohortTint';
 import { PersonIcon, PlusIcon } from '../components/Icons';
 import { useT, getLocale, translate } from '../i18n';
 import { roleName } from '../lib/roles';
+import { displayName } from '../lib/avatars';
 import Modal from '../components/Modal';
 import ErrorState from '../components/ErrorState';
 import HelpTip from '../components/HelpTip';
@@ -364,7 +365,7 @@ export default function CohortDashboardPage() {
                       {c.year ? ` · ${c.year}` : ''}
                     </div>
                     {c.my_role !== 'owner' && (
-                      <div className="cohort-sub">{t('{email} shared this with you · {role}', { email: c.owner.email, role: roleName(c.my_role, t) })}</div>
+                      <div className="cohort-sub">{t('{name} shared this with you · {role}', { name: displayName(c.owner), role: roleName(c.my_role, t) })}</div>
                     )}
                   </div>
                   {solved ? (
