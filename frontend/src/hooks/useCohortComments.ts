@@ -69,6 +69,12 @@ export function useCohortComments(cohortId: string, { filter, threadsEnabled }: 
       }),
     onSuccess: refresh,
   });
+  /** Author only. Sends the new text and the mentions that still apply to it. */
+  const edit = useMutation({
+    mutationFn: (v: { id: string; body: string; mention_ids: string[] }) =>
+      commentsApi.edit(v.id, { body: v.body, mention_ids: v.mention_ids }),
+    onSuccess: refresh,
+  });
   const setResolved = useMutation({
     mutationFn: (v: { id: string; resolved: boolean }) => commentsApi.setResolved(v.id, v.resolved),
     onSuccess: refresh,
@@ -97,5 +103,5 @@ export function useCohortComments(cohortId: string, { filter, threadsEnabled }: 
     if (threadsEnabled && unread > 0) markReadNow();
   }, [threadsEnabled, unread, markReadNow]);
 
-  return { threads, summary, create, reply, setResolved, remove, dismiss, apply };
+  return { threads, summary, create, reply, edit, setResolved, remove, dismiss, apply };
 }

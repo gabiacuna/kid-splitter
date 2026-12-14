@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Comment, CommentThread, CohortMember } from '../../lib/types';
 import { authorName, type CurrentRule } from '../../lib/comments';
 import { avatarTone, initials } from '../../lib/avatars';
 import { timeAgo } from '../../lib/timeAgo';
-import { useT } from '../../i18n';
+import { getLocale, useT } from '../../i18n';
 import type { translate } from '../../i18n';
 import MentionText from './MentionText';
 import Composer, { type ComposerSubmit } from './Composer';
@@ -27,6 +27,8 @@ interface Props {
   perms: ThreadPermissions;
   busy: boolean;
   onReply: (thread: CommentThread, v: ComposerSubmit) => Promise<string | null>;
+  /** Author only: saves the edited text and mentions of one of the thread's comments. */
+  onEdit: (comment: Comment, v: ComposerSubmit) => Promise<string | null>;
   onResolve: (thread: CommentThread, resolved: boolean) => void;
   onApply: (thread: CommentThread) => void;
   onDismiss: (thread: CommentThread) => void;
@@ -46,35 +48,78 @@ function targetTitle(c: Comment, current: CurrentRule | null, t: T): string {
   return base;
 }
 
-function CommentLine({ c, meId, canDelete, confirming, onAskDelete, onConfirmDelete, onCancelDelete, t }: {
-  c: Comment; meId?: string; canDelete: boolean; confirming: boolean;
-  onAskDelete: () => void; onConfirmDelete: () => void; onCancelDelete: () => void; t: T;
+function CommentLine({ c, meId, members, canDelete, confirming, onAskDelete, onConfirmDelete, onCancelDelete, onEdit, t }: {
+  c: Comment; meId?: string; members: CohortMember[]; canDelete: boolean; confirming: boolean;
+  onAskDelete: () => void; onConfirmDelete: () => void; onCancelDelete: () => void;
+  onEdit: (v: ComposerSubmit) => Promise<string | null>; t: T;
 }) {
+  const [editing, setEditing] = useState(false);
+  const editBtn = useRef<HTMLButtonElement>(null);
+  // Set when an edit ends, so focus goes back to the Edit button once it is rendered again.
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (!editing && returnFocus.current) {
+      returnFocus.current = false;
+      editBtn.current?.focus();
+    }
+  }, [editing]);
+
   const name = authorName(c.author, meId, t);
   const email = c.author?.email ?? '';
+  const tone = email ? avatarTone(email) : 1;
+  const isMine = !!c.author && c.author.teacher_id === meId;
+  const canEdit = isMine && !c.deleted;
+  const showActions = !c.deleted && !editing && (canEdit || canDelete);
+  const editedOn = c.edited_at ? new Date(c.edited_at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : undefined;
+
+  function finishEdit() {
+    returnFocus.current = true;
+    setEditing(false);
+  }
+
   return (
     <li className={`comment-line${c.deleted ? ' is-deleted' : ''}`}>
-      <span className={`comment-avatar comment-avatar--${email ? avatarTone(email) : 1}`} aria-hidden="true">
+      <span className={`comment-avatar comment-avatar--${tone}`} aria-hidden="true">
         {c.author ? initials(c.author) : '?'}
       </span>
       <div className="comment-main">
         <div className="comment-meta">
-          <strong>{name}</strong>
+          <strong className={`comment-author presence-tone-${tone}`} title={email || undefined}>{name}</strong>
           <span className="comment-time">· {timeAgo(c.created_at)}</span>
+          {editedOn && !c.deleted && <span className="comment-edited" title={editedOn}>{t('(edited)')}</span>}
         </div>
-        {c.deleted
-          ? <p className="comment-body">{t('This comment was deleted.')}</p>
-          : <p className="comment-body"><MentionText text={c.body} mentions={c.mentions} /></p>}
-        {canDelete && !c.deleted && (
-          confirming ? (
-            <span className="comment-confirm">
-              <span>{t('Delete this comment?')}</span>
-              <button type="button" className="btn btn-danger btn-sm" onClick={onConfirmDelete}>{t('Delete')}</button>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onCancelDelete}>{t('Cancel')}</button>
-            </span>
-          ) : (
-            <button type="button" className="comment-delete" onClick={onAskDelete}>{t('Delete')}</button>
-          )
+        {c.deleted && <p className="comment-body">{t('This comment was deleted.')}</p>}
+        {!c.deleted && editing && (
+          <Composer
+            compact
+            autoFocus
+            label={t('Edit comment')}
+            placeholder={t('Write a comment… use @ to mention someone')}
+            submitLabel={t('Save')}
+            members={members}
+            initial={{ body: c.body, mentions: c.mentions }}
+            onSubmit={(v) => onEdit({ body: v.body, mention_ids: v.mention_ids }).then((err) => { if (err === null) finishEdit(); return err; })}
+            onCancel={finishEdit}
+          />
+        )}
+        {!c.deleted && !editing && <p className="comment-body"><MentionText text={c.body} mentions={c.mentions} /></p>}
+        {showActions && (
+          <div className="comment-actions">
+            {canEdit && (
+              <button ref={editBtn} type="button" className="comment-edit" onClick={() => setEditing(true)}>{t('Edit')}</button>
+            )}
+            {canDelete && (
+              confirming ? (
+                <span className="comment-confirm">
+                  <span>{t('Delete this comment?')}</span>
+                  <button type="button" className="btn btn-danger btn-sm" onClick={onConfirmDelete}>{t('Delete')}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={onCancelDelete}>{t('Cancel')}</button>
+                </span>
+              ) : (
+                <button type="button" className="comment-delete" onClick={onAskDelete}>{t('Delete')}</button>
+              )
+            )}
+          </div>
         )}
       </div>
     </li>
@@ -82,7 +127,7 @@ function CommentLine({ c, meId, canDelete, confirming, onAskDelete, onConfirmDel
 }
 
 /** One top-level comment with its replies, its suggestion, and the thread actions. */
-export default function ThreadCard({ thread, members, current, perms, busy, onReply, onResolve, onApply, onDismiss, onDelete, onGoToRule }: Props) {
+export default function ThreadCard({ thread, members, current, perms, busy, onReply, onEdit, onResolve, onApply, onDismiss, onDelete, onGoToRule }: Props) {
   const t = useT();
   const [replying, setReplying] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -124,11 +169,13 @@ export default function ThreadCard({ thread, members, current, perms, busy, onRe
             key={c.id}
             c={c}
             meId={perms.meId}
+            members={members}
             canDelete={canDeleteComment(c)}
             confirming={confirmId === c.id}
             onAskDelete={() => setConfirmId(c.id)}
             onConfirmDelete={() => { setConfirmId(null); onDelete(c); }}
             onCancelDelete={() => setConfirmId(null)}
+            onEdit={(v) => onEdit(c, v)}
             t={t}
           />
         ))}

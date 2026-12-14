@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Comment, CommentThread, CohortMember } from '../../lib/types';
-import { commentErrorMessage, type CurrentRule } from '../../lib/comments';
+import { commentErrorMessage, editErrorMessage, type CurrentRule } from '../../lib/comments';
 import { loadErrorMessage } from '../../lib/errors';
 import type { CommentStatus } from '../../lib/api';
 import { useCohortComments } from '../../hooks/useCohortComments';
@@ -76,6 +76,11 @@ export default function CommentsPanel({ perms, members, comments, status, onStat
     }).then(() => null, (e) => commentErrorMessage(e, t, 'Could not post the reply. Try again.'));
   }
 
+  function edit(c: Comment, v: ComposerSubmit): Promise<string | null> {
+    return comments.edit.mutateAsync({ id: c.id, body: v.body, mention_ids: v.mention_ids })
+      .then(() => null, (e) => editErrorMessage(e, t));
+  }
+
   function post(v: ComposerSubmit): Promise<string | null> {
     const target = rule
       ? { target_type: rule.kind, target_id: rule.id }
@@ -118,6 +123,7 @@ export default function CommentsPanel({ perms, members, comments, status, onStat
               perms={perms}
               busy={busy}
               onReply={reply}
+              onEdit={edit}
               onResolve={(th, resolved) => void act(comments.setResolved.mutateAsync({ id: th.id, resolved }), 'Could not update the thread. Try again.')}
               onApply={(th) => void act(comments.apply.mutateAsync(th.id), 'Could not apply the suggestion. Try again.', t('Suggestion applied.'))}
               onDismiss={(th) => void act(comments.dismiss.mutateAsync(th.id), 'Could not dismiss the suggestion. Try again.', t('Suggestion dismissed.'))}

@@ -1,4 +1,4 @@
-import type { BinaryConstraint, CohortMember, CommentPerson, CommentSuggestion, UnaryConstraint } from './types';
+import type { BinaryConstraint, CommentPerson, CommentSuggestion, UnaryConstraint } from './types';
 import type { translate } from '../i18n';
 import { httpStatus, isNetworkError } from './errors';
 import { displayName } from './avatars';
@@ -73,9 +73,19 @@ export function diffSuggestion(draft: CommentSuggestion, current: CurrentRule | 
   return out;
 }
 
-/** Mentions in `body` whose "@Name" is typed in it, as the ids the server expects. */
-export function mentionIdsIn(body: string, members: CohortMember[]): string[] {
-  return members.filter((m) => hasMention(body, displayName(m))).map((m) => m.teacher_id);
+/** A member the author picked from the @ autocomplete: the id, and the "@" text it inserted. */
+export interface PickedMention {
+  teacher_id: string;
+  display: string;
+}
+
+/**
+ * The ids to send for `body`: picked members whose "@Name" text is still in it. Typed names that
+ * were never picked from the list don't count, so two people with the same name stay unambiguous.
+ */
+export function mentionIdsFor(body: string, picked: PickedMention[]): string[] {
+  const ids = picked.filter((p) => hasMention(body, p.display)).map((p) => p.teacher_id);
+  return [...new Set(ids)];
 }
 
 /** One plain sentence for a failed comment action. */
@@ -88,5 +98,14 @@ export function commentErrorMessage(err: unknown, t: T, fallback: string): strin
     case 410: return t('The rule this suggestion is about was deleted.');
     case 429: return t('Too many attempts. Wait a few minutes and try again.');
     default: return t(fallback);
+  }
+}
+
+/** Editing a comment: 403 (not the author) and 410 (deleted) have their own sentences. */
+export function editErrorMessage(err: unknown, t: T): string {
+  switch (httpStatus(err)) {
+    case 403: return t('You can only edit your own comments.');
+    case 410: return t('This comment was deleted.');
+    default: return commentErrorMessage(err, t, 'Could not save the comment. Try again.');
   }
 }

@@ -69,4 +69,11 @@ export default {
   'sees everything and leaves comments, but changes nothing.': 've todo y deja comentarios, pero no cambia nada.',
   'You have permission to comment: you can see the rules and leave comments or suggestions, but not change them.': 'Tienes permiso para comentar: puedes ver las reglas y dejar comentarios o sugerencias, pero no cambiarlas.',
   'View only: you can see everything but not change or comment.': 'Solo ver: puedes ver todo, pero no cambiar ni comentar.',
+  'Edit': 'Editar',
+  'Save': 'Guardar',
+  'Edit comment': 'Editar comentario',
+  '(edited)': '(editado)',
+  'You can only edit your own comments.': 'Solo puedes editar tus propios comentarios.',
+  'Could not save the comment. Try again.': 'No se pudo guardar el comentario. Inténtalo de nuevo.',
+  'Mention of {name} ({email})': 'Mención de {name} ({email})',
 } satisfies Record<string, string>;

@@ -1657,12 +1657,22 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
 .comment-time { color: var(--text3); }
 .comment-body { margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .comment-line.is-deleted .comment-body { color: var(--text3); font-style: italic; }
-.comment-delete {
+.comment-author { color: color-mix(in oklch, var(--presence, var(--text)) 80%, var(--text)); }
+.comment-edited { color: var(--text3); }
+.comment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.comment-delete, .comment-edit {
   align-self: flex-start; min-height: 32px; padding: 0; border: none; background: none;
-  font: inherit; font-size: 12px; font-weight: 600; color: var(--coral); text-decoration: underline; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 600; text-decoration: underline; cursor: pointer;
 }
+.comment-delete { color: var(--coral); }
+.comment-edit { color: var(--teal-dark); }
+.comment-delete:focus-visible, .comment-edit:focus-visible { outline: 2px solid var(--teal-dark); outline-offset: 2px; border-radius: 4px; }
 .comment-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
-.mention { font-weight: 700; color: var(--teal-dark); background: var(--teal-light); border-radius: 4px; padding: 0 2px; }
+.mention {
+  font-weight: 700; padding: 0 2px; border-radius: 4px;
+  color: color-mix(in oklch, var(--presence, var(--teal)) 80%, var(--text));
+  background: color-mix(in oklch, var(--presence, var(--teal)) 14%, transparent);
+}
 
 .suggestion-box {
   display: flex; flex-direction: column; gap: 8px;
@@ -1694,10 +1704,14 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
   list-style: none; max-height: 220px; overflow-y: auto;
   background: var(--card); border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: var(--shadow-md);
 }
-.mention-option { padding: 8px 10px; border-radius: 6px; font-size: 14px; cursor: pointer; overflow-wrap: anywhere; }
+.mention-option {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 0;
+  padding: 8px 10px; border-radius: 6px; font-size: 14px; cursor: pointer; overflow-wrap: anywhere;
+}
 .mention-option.active { background: var(--teal-light); color: var(--teal-dark); }
 .mention-option-name { font-weight: 700; }
-.mention-option-email { margin-left: 8px; font-size: 12.5px; color: var(--text3); }
+.mention-option-email { font-size: 12.5px; color: var(--text3); }
+.mention-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 50%; background: var(--presence, var(--teal)); }
 
 .comment-bubble {
   min-width: 40px; height: 36px; padding: 0 12px; flex-shrink: 0;

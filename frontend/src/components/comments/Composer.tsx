@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import type { CohortMember, CommentSuggestion } from '../../lib/types';
-import { COMMENT_MAX_LENGTH, diffSuggestion, mentionIdsIn, type CurrentRule } from '../../lib/comments';
-import { displayName } from '../../lib/avatars';
+import type { CohortMember, CommentPerson, CommentSuggestion } from '../../lib/types';
+import { COMMENT_MAX_LENGTH, diffSuggestion, mentionIdsFor, type CurrentRule, type PickedMention } from '../../lib/comments';
+import { avatarTone, displayName } from '../../lib/avatars';
 import { useT } from '../../i18n';
 
 const MAX_OPTIONS = 6;
@@ -24,17 +24,25 @@ interface Props {
   suggest?: { kind: 'binary' | 'unary'; current: CurrentRule };
   /** Resolves to null when posted (the composer clears), or to the error to show. */
   onSubmit: (v: ComposerSubmit) => Promise<string | null>;
+  /** Shows a Cancel button; Escape cancels too. */
   onCancel?: () => void;
+  /** Editing an existing comment: the text and its mentions to start from. */
+  initial?: { body: string; mentions: CommentPerson[] };
+  /** Moves focus into the box on mount (used when an edit opens). */
+  autoFocus?: boolean;
 }
 
 /** Text box for comments and replies, with @-mention autocomplete from the cohort's members. */
-export default function Composer({ label, placeholder, submitLabel, members, compact = false, focusKey, suggest, onSubmit, onCancel }: Props) {
+export default function Composer({ label, placeholder, submitLabel, members, compact = false, focusKey, suggest, onSubmit, onCancel, initial, autoFocus = false }: Props) {
   const t = useT();
   const uid = useId();
   const fieldId = `${uid}-text`;
   const listId = `${uid}-mentions`;
   const taRef = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initial?.body ?? '');
+  // Members picked from the autocomplete. Only these become mention ids, never names typed by hand.
+  const [picked, setPicked] = useState<PickedMention[]>(() =>
+    (initial?.mentions ?? []).map((m) => ({ teacher_id: m.teacher_id, display: displayName(m) })));
   // Where the "@" being typed starts, and what has been typed after it.
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -57,6 +65,13 @@ export default function Composer({ label, placeholder, submitLabel, members, com
     if (focusKey) taRef.current?.focus();
   }, [focusKey]);
 
+  useEffect(() => {
+    const ta = taRef.current;
+    if (!autoFocus || !ta) return;
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }, [autoFocus]);
+
   const suggestion = suggestOn && suggest ? diffSuggestion(draft, suggest.current) : null;
   const suggestionEmpty = suggestion !== null && Object.keys(suggestion).length === 0;
   const trimmed = text.trim();
@@ -74,10 +89,12 @@ export default function Composer({ label, placeholder, submitLabel, members, com
   function pick(m: CohortMember) {
     if (!mention) return;
     const caret = taRef.current?.selectionStart ?? text.length;
-    const insert = `@${displayName(m)} `;
+    const display = displayName(m);
+    const insert = `@${display} `;
     const next = text.slice(0, mention.start) + insert + text.slice(caret);
     const pos = mention.start + insert.length;
     setText(next);
+    setPicked((p) => [...p, { teacher_id: m.teacher_id, display }]);
     setMention(null);
     requestAnimationFrame(() => {
       taRef.current?.focus();
@@ -90,12 +107,13 @@ export default function Composer({ label, placeholder, submitLabel, members, com
     setSending(true);
     const result = await onSubmit({
       body: trimmed,
-      mention_ids: mentionIdsIn(trimmed, members),
+      mention_ids: mentionIdsFor(trimmed, picked),
       suggestion: suggestion && Object.keys(suggestion).length > 0 ? suggestion : undefined,
     });
     setSending(false);
     if (result === null) {
       setText('');
+      setPicked([]);
       setMention(null);
       setSuggestOn(false);
       setDraft({});
@@ -111,6 +129,7 @@ export default function Composer({ label, placeholder, submitLabel, members, com
       if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(options[active]); return; }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMention(null); return; }
     }
+    if (e.key === 'Escape' && onCancel) { e.preventDefault(); e.stopPropagation(); onCancel(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void send(); }
   }
 
@@ -150,6 +169,7 @@ export default function Composer({ label, placeholder, submitLabel, members, com
                 onMouseDown={(e) => { e.preventDefault(); pick(m); }}
                 onMouseEnter={() => setActiveIndex(i)}
               >
+                <span className={`mention-dot presence-tone-${avatarTone(m.email)}`} aria-hidden="true" />
                 <span className="mention-option-name">{displayName(m)}</span>
                 <span className="mention-option-email">{m.email}</span>
               </li>
