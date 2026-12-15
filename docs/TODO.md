@@ -2,6 +2,44 @@
 
 Things to do later that aren't planned features yet. Newest first.
 
+- [ ] **Add linting and code-quality checks to CI** (added 2026-12-14).
+  The `check` job in `.github/workflows/ci.yml` runs only the backend tests, the frontend
+  typecheck and the build. Nothing enforces style or catches common mistakes. Add:
+  - **Frontend lint.** `npm run lint` (oxlint, configured in `frontend/.oxlintrc.json`) exists
+    but CI never runs it. Fix the current warnings, then make CI fail on them.
+  - **Backend lint and format.** The backend has no linter. Add `ruff` to the `dev` group in
+    `backend/pyproject.toml` for lint (`ruff check`) and formatting (`ruff format --check`), with
+    rules for bugs, imports and async misuse, not only style. Consider a type checker (`mypy` or
+    `pyright`) after that.
+  - **Frontend formatting.** Pick a formatter (Prettier or Biome) and check it in CI.
+  - **Dependency and secret checks.** `npm audit --audit-level=high`, `pip-audit` (or
+    `uv`'s audit) for the backend, and a secret scan (for example gitleaks) on pull requests.
+  - **E2E in CI.** The Playwright suite (`npm run e2e`) runs only locally. Decide whether to run
+    it on pull requests into `main`, or on a schedule, since it needs a database and takes a while.
+  - **Local hooks.** Optionally a pre-commit hook running the same linters, so problems show up
+    before the push.
+
+  Add each check as its own step so a failure names what broke. Turn on fixes one tool at a
+  time so the first PR isn't a huge reformat.
+
+- [ ] **Fix the UI walkthrough findings** (added 2026-12-14).
+  The full list, with file references, is in `docs/ui-walkthrough/findings.md` (walk of
+  2026-12-08). Rechecked on 2026-12-14: P1 items 1, 2 and 4 are still open. Start with the P1s:
+  - **Students can't be renamed after import.** The only workaround is delete and re-add, which
+    also deletes that student's preferences. The backend already has `PUT /students/{id}`, so
+    only `StudentTable.tsx` needs a rename.
+  - **The `.xlsx` export is English-only** (sheet titles, headers, row labels, filenames). Pass
+    the UI language to the export endpoint (`backend/app/services/export.py`).
+  - **Contrast below WCAG AA**: white on the teal primary button is 4.34:1 and teal links on
+    cream are 3.99:1 (AA needs 4.5:1). Darken the teal in `index.css`.
+  - **The password show/hide button can't be reached by keyboard** (`tabIndex={-1}` on the
+    login, register and reset-password pages).
+  - **Identical duplicate rules save silently**, then show up as a contradiction against
+    themselves. Reject or merge exact duplicates when saving.
+
+  After that, the P2 items (validation, Spanish copy and terminology, layout at 390 and 768 px,
+  discoverability) and the P3 items (accessibility and hygiene) in the same file.
+
 - [ ] **Version history for cohorts, in its own PR** (added 2026-12-13).
   Board 4 ("Historial de versiones") of the "Kid Splitter – collaboration options" design, and
   phases 4 and 6 of `docs/design-implementation/12-collaborative-cohorts.md`: an activity log
