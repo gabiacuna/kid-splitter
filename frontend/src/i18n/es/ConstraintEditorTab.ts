@@ -9,6 +9,7 @@ export default {
   'No': 'No',
   'Delete rule': 'Eliminar regla',
   'Couldn’t save this rule. Check it and try again.': 'No se pudo guardar esta regla. Revísala e inténtalo de nuevo.',
+  'This rule already exists.': 'Esta regla ya existe.',
   'Failed to delete. Try again.': 'No se pudo eliminar. Inténtalo de nuevo.',
   'Conflict {n}': 'Conflicto {n}',
   'Other rules ({n})': 'Resto de reglas ({n})',

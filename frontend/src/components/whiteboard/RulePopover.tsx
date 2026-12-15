@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '../../lib/api';
 import type { BinaryConstraint } from '../../lib/types';
-import { httpStatus } from '../../lib/errors';
+import { errorCode, httpStatus } from '../../lib/errors';
 import { readConflict, savePayload } from '../../lib/concurrency';
 import { validationKey } from '../../lib/queryKeys';
 import { useT } from '../../i18n';
@@ -76,6 +76,7 @@ export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onC
       refresh();
     } catch (e) {
       if (readConflict(e)) showToast(t('Someone changed this rule. It has been updated.'), 'error');
+      else if (errorCode(e) === 'duplicate_rule') showToast(t('This rule already exists.'), 'error');
       else if (httpStatus(e) === 404) { showToast(t('This rule was deleted by someone else.'), 'error'); onClose(); }
       else showToast(t('Couldn’t save this rule. Check it and try again.'), 'error');
       refresh();

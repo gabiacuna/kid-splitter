@@ -10,7 +10,7 @@ import { useT } from '../i18n';
 import HelpTip from '../components/HelpTip';
 import TypeChip from '../components/TypeChip';
 import ErrorState from '../components/ErrorState';
-import { errorDetail, httpStatus, loadErrorMessage } from '../lib/errors';
+import { errorCode, errorDetail, httpStatus, loadErrorMessage } from '../lib/errors';
 import { acceptTheirs, changedFields, editorName, mergeServer, rebase, readConflict, savePayload, type ConflictResponse, type Synced } from '../lib/concurrency';
 import ConflictNotice, { type ConflictItem } from '../components/ConflictNotice';
 import CommentBubble from '../components/comments/CommentBubble';
@@ -364,6 +364,7 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
 
   const { schedule, settle } = useRowAutosave(isComplete, save, (e) => {
     if (e === undefined) { setError(''); return; }
+    if (errorCode(e) === 'duplicate_rule') { setError(t('This rule already exists.')); return; }
     const detail = errorDetail(e);
     setError(typeof detail === 'string' ? detail : t('Couldn’t save this rule. Check it and try again.'));
   });
@@ -754,8 +755,8 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
       const res = await api.post<BinaryConstraint>(`/cohorts/${cohortId}/constraints/binary`, binaryBody(v));
       qc.setQueryData<ConstraintCache>(['constraints', cohortId], (old) => old && { ...old, binary: [...old.binary, res.data] });
       setBinaryRows((rows) => [...(rows ?? []), { key: res.data.id, value: res.data }]);
-    } catch {
-      showToast(t('Couldn’t restore this rule. Try again.'), 'error');
+    } catch (e) {
+      showToast(errorCode(e) === 'duplicate_rule' ? t('This rule already exists.') : t('Couldn’t restore this rule. Try again.'), 'error');
     }
   }, [cohortId, qc, showToast, t]);
   const restoreUnary = useCallback(async (v: UnaryDraft) => {
@@ -764,8 +765,8 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
       const res = await api.post<UnaryConstraint>(`/cohorts/${cohortId}/constraints/unary`, unaryBody(v));
       qc.setQueryData<ConstraintCache>(['constraints', cohortId], (old) => old && { ...old, unary: [...old.unary, res.data] });
       setUnaryRows((rows) => [...(rows ?? []), { key: res.data.id, value: res.data }]);
-    } catch {
-      showToast(t('Couldn’t restore this rule. Try again.'), 'error');
+    } catch (e) {
+      showToast(errorCode(e) === 'duplicate_rule' ? t('This rule already exists.') : t('Couldn’t restore this rule. Try again.'), 'error');
     }
   }, [cohortId, qc, showToast, t]);
 

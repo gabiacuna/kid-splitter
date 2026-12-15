@@ -1,6 +1,6 @@
 import type { BinaryConstraint, CommentPerson, CommentSuggestion, UnaryConstraint } from './types';
 import type { translate } from '../i18n';
-import { httpStatus, isNetworkError } from './errors';
+import { errorCode, httpStatus, isNetworkError } from './errors';
 import { displayName } from './avatars';
 
 type T = typeof translate;
@@ -91,6 +91,7 @@ export function mentionIdsFor(body: string, picked: PickedMention[]): string[] {
 /** One plain sentence for a failed comment action. */
 export function commentErrorMessage(err: unknown, t: T, fallback: string): string {
   if (isNetworkError(err)) return t('We can’t reach the server. Check your connection.');
+  if (errorCode(err) === 'duplicate_rule') return t('This rule already exists.');
   switch (httpStatus(err)) {
     case 403: return t('You don’t have permission to do this.');
     case 404: return t('This is no longer there. Reload the page.');

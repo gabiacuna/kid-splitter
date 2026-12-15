@@ -23,6 +23,8 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..models.cohort import Cohort
+
 # Request fields that control the check; they are never data to write.
 META_FIELDS = frozenset({"version", "base"})
 
@@ -68,6 +70,11 @@ async def lock_and_reload(db: AsyncSession, model: Any, row_id: str) -> Any | No
     if locked is None:
         return None
     return await db.get(model, row_id, populate_existing=True)
+
+
+async def lock_cohort(db: AsyncSession, cohort_id: str) -> None:
+    """Serialise rule writes in one cohort, so two requests can't both pass the duplicate check."""
+    await db.execute(select(Cohort.id).where(Cohort.id == cohort_id).with_for_update())
 
 
 def conflict_response(current: BaseModel, fields: list[str]) -> JSONResponse:
