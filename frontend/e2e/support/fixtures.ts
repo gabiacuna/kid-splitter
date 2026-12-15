@@ -22,6 +22,8 @@ export const test = base.extend<{ api: Api; seed: Seed; pageErrors: string[]; al
    *  (logged-out pages, wrong passwords). JS errors still fail the test. */
   allowHttpErrors: [false, { option: true }],
   api: async ({ page }, provide) => provide(apiClient(page.request)),
+  // Playwright needs the destructuring pattern here, even when empty.
+  // oxlint-disable-next-line eslint/no-empty-pattern
   seed: async ({}, provide) => provide(JSON.parse(readFileSync(SEED_FILE, 'utf8'))),
   pageErrors: [async ({ page, allowHttpErrors }, provide) => {
     const errors: string[] = [];
