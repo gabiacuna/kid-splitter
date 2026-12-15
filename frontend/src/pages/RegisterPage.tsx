@@ -222,8 +222,8 @@ export default function RegisterPage() {
               type="button"
               className="password-toggle"
               onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? t('Hide password') : t('Show password')}
-              tabIndex={-1}
+              aria-label={t('Show password')}
+              aria-pressed={showPassword}
             >
               {showPassword ? <EyeOffIcon /> : <EyeIcon />}
             </button>
@@ -250,8 +250,8 @@ export default function RegisterPage() {
               type="button"
               className="password-toggle"
               onClick={() => setShowConfirm(!showConfirm)}
-              aria-label={showConfirm ? t('Hide password') : t('Show password')}
-              tabIndex={-1}
+              aria-label={t('Show password')}
+              aria-pressed={showConfirm}
             >
               {showConfirm ? <EyeOffIcon /> : <EyeIcon />}
             </button>
