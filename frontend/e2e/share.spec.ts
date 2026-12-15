@@ -1,7 +1,7 @@
 import { test, expect } from './support/fixtures';
 import { APP_URL } from './support/env';
 
-test('share: public page renders names only, revoke hides it', async ({ page, api, seed, browser }) => {
+test('share: public page renders names only, revoke hides it', async ({ api, seed, browser }) => {
   const [sol] = await api.get<any[]>(`/cohorts/${seed.full}/solutions`);
   const { share_token } = await api.post(`/solutions/${sol.id}/share`);
 
