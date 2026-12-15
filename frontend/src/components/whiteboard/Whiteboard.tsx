@@ -11,6 +11,7 @@ import type { BinaryConstraint, Student } from '../../lib/types';
 import { shortNames } from '../../lib/roster';
 import { validationKey } from '../../lib/queryKeys';
 import { useLive } from '../../hooks/useCohortChannel';
+import { errorCode } from '../../lib/errors';
 import { useT } from '../../i18n';
 import { useToast } from '../Toast';
 import { FitViewIcon, MinusIcon, PlusIcon } from '../Icons';
@@ -293,8 +294,8 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
       qc.invalidateQueries({ queryKey: validationKey(cohortId) });
       // The same popover now lets them make it required or set its weight.
       setPopover({ kind: 'rule', ruleId: res.data.id, x, y });
-    } catch {
-      showToast(t('Couldn’t create the rule. Try again.'), 'error');
+    } catch (e) {
+      showToast(errorCode(e) === 'duplicate_rule' ? t('This rule already exists.') : t('Couldn’t create the rule. Try again.'), 'error');
     }
   }
 

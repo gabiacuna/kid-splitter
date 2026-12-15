@@ -1,7 +1,9 @@
+import uuid
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from ..db import get_db
 from ..dependencies import current_teacher
@@ -16,10 +18,14 @@ from ..schemas.constraint import (
 from ..permissions import CohortAccess, Role, cohort_role, require_access_to
 from ..services.validator import detect_conflicts, short_display_names
 from ..services.csv_import import normalize_name
-from ..services.concurrency import changed_fields, lock_for_write
+from ..services.concurrency import changed_fields, lock_cohort, lock_for_write
 from ..services.realtime import emit
 
 router = APIRouter(tags=["constraints"])
+
+# 409 for a rule that exactly repeats another one in the cohort. The code tells it apart from the
+# row-version conflict (409 with conflicting_fields); the frontend translates the code.
+DUPLICATE_RULE_DETAIL = {"code": "duplicate_rule", "message": "This rule already exists."}
 
 
 async def _student_in_cohort(student_id: str, cohort_id: str, db: AsyncSession) -> bool:
@@ -27,6 +33,63 @@ async def _student_in_cohort(student_id: str, cohort_id: str, db: AsyncSession) 
         select(Student.id).where(Student.id == student_id, Student.cohort_id == cohort_id)
     )
     return result is not None
+
+
+def _binary_identity(c: BinaryConstraint) -> tuple:
+    """What makes two binary rules the same: the unordered pair, the type and hard/soft.
+    Both types are symmetric (together/apart is the same for A-B as for B-A). Weight and notes
+    don't count: the validator only looks at pair, type and priority."""
+    return frozenset((c.student_a_id, c.student_b_id)), c.type, c.is_hard
+
+
+async def _ensure_binary_unique(db: AsyncSession, c: BinaryConstraint) -> None:
+    """Raise 409 when another rule in the cohort has the same identity as `c`."""
+    # no_autoflush: the lookup must not flush a half-written row, or the version trigger fires
+    # once per flush and the row gets two versions for one save.
+    with db.no_autoflush:
+        await lock_cohort(db, c.cohort_id)
+        pair_match = or_(
+            and_(BinaryConstraint.student_a_id == c.student_a_id, BinaryConstraint.student_b_id == c.student_b_id),
+            and_(BinaryConstraint.student_a_id == c.student_b_id, BinaryConstraint.student_b_id == c.student_a_id),
+        )
+        duplicate = await db.scalar(
+            select(BinaryConstraint.id).where(
+                BinaryConstraint.cohort_id == c.cohort_id,
+                BinaryConstraint.type == c.type,
+                BinaryConstraint.is_hard == c.is_hard,
+                pair_match,
+                BinaryConstraint.id != c.id,
+            ).limit(1)
+        )
+    if duplicate is not None:
+        raise HTTPException(status_code=409, detail=DUPLICATE_RULE_DETAIL)
+
+
+def _unary_identity(c: UnaryConstraint) -> tuple:
+    """What makes two unary rules the same: student, type, tag, parameter and hard/soft."""
+    return c.student_id, c.type, c.tag, c.parameter, c.is_hard
+
+
+async def _ensure_unary_unique(db: AsyncSession, c: UnaryConstraint) -> None:
+    """Raise 409 when another rule in the cohort has the same identity as `c`."""
+    def same(column, value):
+        return column.is_(None) if value is None else column == value
+
+    with db.no_autoflush:  # see _ensure_binary_unique
+        await lock_cohort(db, c.cohort_id)
+        duplicate = await db.scalar(
+            select(UnaryConstraint.id).where(
+                UnaryConstraint.cohort_id == c.cohort_id,
+                UnaryConstraint.student_id == c.student_id,
+                UnaryConstraint.type == c.type,
+                same(UnaryConstraint.tag, c.tag),
+                same(UnaryConstraint.parameter, c.parameter),
+                UnaryConstraint.is_hard == c.is_hard,
+                UnaryConstraint.id != c.id,
+            ).limit(1)
+        )
+    if duplicate is not None:
+        raise HTTPException(status_code=409, detail=DUPLICATE_RULE_DETAIL)
 
 
 @router.get("/cohorts/{cohort_id}/constraints", response_model=ConstraintListOut)
@@ -72,6 +135,7 @@ async def add_binary_constraint(
             raise HTTPException(status_code=422, detail="Student not found in this cohort")
 
     c = BinaryConstraint(
+        id=str(uuid.uuid4()),
         cohort_id=cohort.id,
         student_a_id=body.student_a_id,
         student_b_id=body.student_b_id,
@@ -81,6 +145,7 @@ async def add_binary_constraint(
         notes=body.notes,
         updated_by_id=teacher.id,
     )
+    await _ensure_binary_unique(db, c)
     db.add(c)
     await db.commit()
     await db.refresh(c)
@@ -101,6 +166,7 @@ async def add_unary_constraint(
         raise HTTPException(status_code=422, detail="Student not found in this cohort")
 
     c = UnaryConstraint(
+        id=str(uuid.uuid4()),
         cohort_id=cohort.id,
         student_id=body.student_id,
         type=body.type,
@@ -110,6 +176,7 @@ async def add_unary_constraint(
         weight=body.weight,
         updated_by_id=teacher.id,
     )
+    await _ensure_unary_unique(db, c)
     db.add(c)
     await db.commit()
     await db.refresh(c)
@@ -127,6 +194,7 @@ async def write_binary(db: AsyncSession, c: BinaryConstraint, body: BinaryConstr
     for sid in {new_a, new_b} - {c.student_a_id, c.student_b_id}:
         if not await _student_in_cohort(sid, c.cohort_id, db):
             raise HTTPException(status_code=422, detail="Student not found in this cohort")
+    before = _binary_identity(c)
     c.student_a_id, c.student_b_id = new_a, new_b
 
     if body.type is not None:
@@ -137,11 +205,14 @@ async def write_binary(db: AsyncSession, c: BinaryConstraint, body: BinaryConstr
         c.weight = body.weight
     if body.notes is not None:
         c.notes = body.notes
+    if _binary_identity(c) != before:  # an unchanged rule is never a duplicate, even a legacy one
+        await _ensure_binary_unique(db, c)
     c.updated_by_id = teacher_id
 
 
 async def write_unary(db: AsyncSession, c: UnaryConstraint, body: UnaryConstraintUpdate, teacher_id: str) -> None:
     """Apply a unary update to a locked row. No commit: the caller decides the transaction."""
+    before = _unary_identity(c)
     if body.student_id is not None and body.student_id != c.student_id:
         if not await _student_in_cohort(body.student_id, c.cohort_id, db):
             raise HTTPException(status_code=422, detail="Student not found in this cohort")
@@ -156,6 +227,8 @@ async def write_unary(db: AsyncSession, c: UnaryConstraint, body: UnaryConstrain
         c.is_hard = body.is_hard
     if body.weight is not None:
         c.weight = body.weight
+    if _unary_identity(c) != before:
+        await _ensure_unary_unique(db, c)
     c.updated_by_id = teacher_id
 
 

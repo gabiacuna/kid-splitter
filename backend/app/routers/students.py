@@ -8,7 +8,7 @@ from ..models.student import Student
 from ..models.teacher import Teacher
 from ..models.constraint import BinaryConstraint
 from ..permissions import CohortAccess, Role, cohort_role, require_access_to
-from ..services.concurrency import changed_fields, lock_for_write
+from ..services.concurrency import changed_fields, lock_cohort, lock_for_write
 from ..services.realtime import emit
 from ..schemas.student import (
     StudentCreate, StudentUpdate, StudentOut,
@@ -229,6 +229,8 @@ async def import_confirm(
         owners.append(PreferenceOwner(e.id, f"{e.first} {e.last}", ep.preference_keys, existing=True,
                                       pref_ranks=ep.preference_ranks or None))
 
+    # Same lock as the rules routes: a concurrent import or rule write can't add the same pair meanwhile.
+    await lock_cohort(db, cohort.id)
     existing_pairs = {
         frozenset(p) for p in (await db.execute(
             select(BinaryConstraint.student_a_id, BinaryConstraint.student_b_id)
