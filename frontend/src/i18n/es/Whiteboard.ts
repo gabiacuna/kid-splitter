@@ -18,4 +18,6 @@ export default {
   'Zoom out': 'Alejar',
   'Fit all students': 'Ver todos los alumnos',
   'Someone changed this rule. It has been updated.': 'Alguien cambió esta regla. Se ha actualizado.',
+  'Re-arrange': 'Reordenar',
+  'Lay the board out again from its rules, letting go of cards you moved': 'Vuelve a ordenar la pizarra según sus reglas y suelta las tarjetas que moviste',
 } satisfies Record<string, string>;

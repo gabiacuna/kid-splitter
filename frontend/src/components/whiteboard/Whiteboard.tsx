@@ -16,17 +16,20 @@ import { useToast } from '../Toast';
 import { FitViewIcon, MinusIcon, PlusIcon } from '../Icons';
 import StudentNode, { type StudentFlowNode } from './StudentNode';
 import RulePopover from './RulePopover';
-import { CARD_H, CARD_W, defaultPositions, loadPositions, savePositions, type Pos } from './layout';
+import { CARD_H, CARD_W, forceLayout, loadPositions, savePositions, type Pos } from './layout';
 
 /*
  * The whiteboard (design board 2B): students as cards, rules as lines. Click a student, then a
  * second one, and choose "together" or "apart". Click a line to change or delete its rule.
- * Dragging a card only moves it. Same rules list as the Lista view; everyone's changes are live.
+ * Same rules list as the Lista view; everyone's changes are live.
  *
- * Two things kept the old board from behaving: nodes were rebuilt without their measured size on
- * every drag step (React Flow then hides a node until it measures it again, so every name vanished
- * while a card moved), and cards without a saved position were re-laid-out whenever the rules
- * changed. Cards now carry a fixed width/height, and a card's first position is remembered.
+ * Cards are laid out by their rules (see `forceLayout`): "together" pulls a pair close, harder the
+ * heavier the rule; "apart" pushes them away. When the rules change the board settles again from
+ * where it is, so cards glide a little instead of jumping. A card dragged by hand stays where it
+ * was dropped (in this browser) and the rest arrange around it; "Re-arrange" lets go of all of them.
+ *
+ * Cards carry a fixed width/height: without it React Flow hides a node until it measures it again,
+ * and every name would vanish on each animation frame or drag step.
  */
 
 const nodeTypes: NodeTypes = { student: StudentNode };
@@ -35,6 +38,7 @@ const CURSOR_STALE_MS = 5_000;
 const DEFAULT_WEIGHT = 5;
 const MINIMAP_FROM = 40;        // only big cohorts get a minimap
 const DRAG_THRESHOLD = 5;       // px: a click with a little wobble is still a click
+const SETTLE_MS = 600;          // how long cards take to glide to their new places
 
 interface Props {
   cohortId: string;
@@ -61,25 +65,69 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
   }, [students]);
   const ids = useMemo(() => students.map((s) => s.id), [students]);
 
-  // Positions: remembered per cohort in this browser; `drag` holds the card being moved. A card's
-  // first (default) position is kept, so adding or removing rules never makes cards jump.
-  const [saved, setSaved] = useState<Record<string, Pos>>(() => loadPositions(cohortId));
+  // Positions. `pins` are cards a teacher dragged (remembered per cohort in this browser), `shown`
+  // is where the cards are drawn now (it glides towards each new layout), `drag` the card in hand.
+  const [pins, setPins] = useState<Record<string, Pos>>(() => loadPositions(cohortId));
   const [drag, setDrag] = useState<Record<string, Pos>>({});
-  const [base, setBase] = useState<Record<string, Pos>>(() => defaultPositions(students, binary));
-  if (students.some((s) => !base[s.id])) {
-    // New students (added while the board is open) go in a fresh row under everything else.
-    const next = { ...base };
-    let row = Math.max(0, ...Object.values(base).map((p) => p.y)) + 92;
-    let col = 0;
-    for (const s of students) {
-      if (next[s.id]) continue;
-      next[s.id] = { x: col * 210, y: row };
-      col += 1;
-      if (col >= 4) { col = 0; row += 92; }
+  const [shown, setShown] = useState<Record<string, Pos>>(() => forceLayout(students, binary, { pinned: pins }));
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const [fresh, setFresh] = useState(0);         // bumped by "Re-arrange": lay out from scratch
+  const fitAfter = useRef(false);
+
+  // Only what moves cards: the students, the rules' ends/type/strength, and the pins.
+  const layoutKey = useMemo(() => JSON.stringify([
+    ids,
+    binary.map((b) => [b.id, b.student_a_id, b.student_b_id, b.type, b.weight, b.is_hard]).sort(),
+    pins,
+    fresh,
+  ]), [ids, binary, pins, fresh]);
+  const firstKey = useRef(layoutKey);
+  const latest = useRef({ students, binary, pins, fresh });
+  latest.current = { students, binary, pins, fresh };
+  const lastFresh = useRef(fresh);
+  useEffect(() => {
+    if (layoutKey === firstKey.current) return;
+    firstKey.current = '';
+    const { students: st, binary: bin, pins: pn, fresh: fr } = latest.current;
+    const scratch = fr !== lastFresh.current;
+    lastFresh.current = fr;
+    const from = shownRef.current;
+    const target = forceLayout(st, bin, { pinned: pn, start: scratch ? undefined : from });
+    const done = () => {
+      if (!fitAfter.current) return;
+      fitAfter.current = false;
+      flow.fitView({ padding: 0.15, maxZoom: 1, duration: 250 });
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setShown(target);
+      requestAnimationFrame(done);
+      return;
     }
-    setBase(next);
+    const t0 = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const k = Math.min(1, (now - t0) / SETTLE_MS);
+      const e = 1 - Math.pow(1 - k, 3);          // ease-out
+      const next: Record<string, Pos> = {};
+      for (const [id, p] of Object.entries(target)) {
+        const a = from[id] ?? p;
+        next[id] = { x: a.x + (p.x - a.x) * e, y: a.y + (p.y - a.y) * e };
+      }
+      setShown(next);
+      if (k < 1) frame = requestAnimationFrame(step);
+      else done();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [layoutKey, flow]);
+
+  const positions = useMemo(() => ({ ...shown, ...drag }), [shown, drag]);
+
+  function rearrange() {
+    setPins({});
+    savePositions(cohortId, {});
+    fitAfter.current = true;
+    setFresh((n) => n + 1);
   }
-  const positions = useMemo(() => ({ ...base, ...saved, ...drag }), [base, saved, drag]);
 
   const [picked, setPicked] = useState<string | null>(null);
   const [popover, setPopover] = useState<PopoverState | null>(null);
@@ -189,7 +237,7 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
     }
   }
 
-  // Dragging only moves a card: it follows the pointer, and the layout is saved on drop.
+  // A dragged card follows the pointer; on drop it is pinned there and the rest settle around it.
   const onNodeDrag: OnNodeDrag<StudentFlowNode> = useCallback((_event, node) => {
     setDrag((prev) => ({ ...prev, [node.id]: { x: node.position.x, y: node.position.y } }));
   }, []);
@@ -197,8 +245,9 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
   const onNodeDragStop: OnNodeDrag<StudentFlowNode> = (_event, node) => {
     const at = { x: node.position.x, y: node.position.y };
     setDrag((prev) => { const next = { ...prev }; delete next[node.id]; return next; });
-    const next = { ...saved, [node.id]: at };
-    setSaved(next);
+    setShown((prev) => ({ ...prev, [node.id]: at }));
+    const next = { ...pins, [node.id]: at };
+    setPins(next);
     savePositions(cohortId, Object.fromEntries(ids.filter((id) => next[id]).map((id) => [id, next[id]])));
   };
 
@@ -269,6 +318,14 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
           <span><i className="wb-key is-apart" />{t('apart')}</span>
           <span><i className="wb-key is-hard" />{t('required')}</span>
         </p>
+        <button
+          type="button"
+          className="wb-link-btn"
+          onClick={rearrange}
+          title={t('Lay the board out again from its rules, letting go of cards you moved')}
+        >
+          {t('Re-arrange')}
+        </button>
       </div>
       <div
         className={`wb-board${canEdit ? '' : ' is-readonly'}${picked ? ' is-picking' : ''}`}

@@ -55,7 +55,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
     queryKey: ['constraints', cohortId],
     queryFn: () => api.get(`/cohorts/${cohortId}/constraints`).then((r) => r.data),
   });
-  const { data: students = [] } = useQuery<Student[]>({
+  const { data: students = [], isSuccess: studentsLoaded } = useQuery<Student[]>({
     queryKey: ['students', cohortId],
     queryFn: () => api.get(`/cohorts/${cohortId}/students`).then((r) => r.data),
   });
@@ -129,7 +129,11 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
         <div className="rules-main">
           {view === 'board' ? (
             <Suspense fallback={<div className="spinner" />}>
-              <Whiteboard cohortId={cohortId} students={students} binary={constraints?.binary ?? []} canEdit={canEdit} />
+              {/* Mounted once students and rules are in: the board lays itself out (and fits the
+                  view) from the rules, so laying out an empty set first would leave it zoomed in. */}
+              {constraints && studentsLoaded
+                ? <Whiteboard cohortId={cohortId} students={students} binary={constraints.binary} canEdit={canEdit} />
+                : <div className="spinner" />}
             </Suspense>
           ) : (
             <ConstraintEditorTab
