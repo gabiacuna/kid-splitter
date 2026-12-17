@@ -35,7 +35,8 @@ export default function LoginPage() {
     try {
       const res = await api.post('/auth/login', { email, password });
       setTeacher(res.data.teacher); // response is { teacher }
-      navigate(next);
+      // replace: the login page should not stay in history behind the page they land on.
+      navigate(next, { replace: true });
     } catch (err: unknown) {
       const status = httpStatus(err);
       if (isNetworkError(err)) {

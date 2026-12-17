@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import api from '../lib/api';
 import type { PublicSolutionData } from '../lib/types';
 import { classColorStyle, classLabel } from '../lib/classes';
@@ -43,6 +43,10 @@ export default function PublicSharePage() {
         <div className="share-page-center">
           <h1 className="share-page-msg-title">{t('This link is no longer available.')}</h1>
           <p className="share-page-msg">{t('The teacher may have stopped sharing it or made a new list. Ask them for a new link.')}</p>
+          <p className="share-page-links">
+            <Link to="/">{t('Go to kid splitter')}</Link>
+            <Link to="/login">{t('Sign in')}</Link>
+          </p>
         </div>
       )}
 
@@ -58,7 +62,7 @@ export default function PublicSharePage() {
       )}
 
       {status === 'loaded' && data && (
-        <main>
+        <div>
           <h1 className="share-page-title">{t('{cohort} — Class Lists', { cohort: data.cohort_name })}</h1>
           <p className="share-page-sub">{t('Shared view · Names only')}</p>
           <div className="roster-grid">
@@ -79,7 +83,7 @@ export default function PublicSharePage() {
               </section>
             ))}
           </div>
-        </main>
+        </div>
       )}
     </div>
   );

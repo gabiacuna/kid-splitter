@@ -14,6 +14,9 @@ export default function AccountDeletedPage() {
       <p className="auth-link" style={{ marginTop: 20 }}>
         <Link to="/register">{t('Create a new account')}</Link>
       </p>
+      <p className="auth-link">
+        <Link to="/login">{t('Sign in')}</Link>
+      </p>
     </AuthShell>
   );
 }

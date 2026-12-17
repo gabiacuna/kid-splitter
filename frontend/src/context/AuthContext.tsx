@@ -82,7 +82,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     dropRealtimeSession();
     setTeacher(null);
-    navigate(`/login${nextQuery(next)}`);
+    // Plain /login unless the caller asks for a `next` (e.g. invite flow). Replace, so Back can't return to a protected page.
+    navigate(`/login${nextQuery(next)}`, { replace: true });
   }, [navigate]);
 
   return (

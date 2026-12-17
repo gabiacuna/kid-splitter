@@ -5,6 +5,7 @@ import api from '../lib/api';
 import type { BinaryConstraint, ClassAssignment, Cohort, Solution, Student, UnaryConstraint } from '../lib/types';
 import { cohortKey } from '../lib/queryKeys';
 import Nav from '../components/Nav';
+import BackLink from '../components/BackLink';
 import ShareModal from '../components/ShareModal';
 import { useToast } from '../components/Toast';
 import { classColorStyle, classLabel } from '../lib/classes';
@@ -187,7 +188,8 @@ export default function SolutionDetailPage() {
     return (
       <>
         <Nav />
-        <div className="page-wrap" style={{ paddingTop: 28 }}>
+        <div className="page-wrap">
+          <BackLink to="/cohorts">{t('All cohorts')}</BackLink>
           <ErrorState message={loadErrorMessage(solutionErr, 'We couldn’t load these class lists.')} onRetry={() => refetch()} retrying={isRefetching} />
         </div>
       </>
@@ -202,13 +204,8 @@ export default function SolutionDetailPage() {
     <>
       <Nav />
       <div className="page-wrap">
-        <div style={{ paddingTop: 28, paddingBottom: 24 }}>
-          <Link
-            to={`/cohorts/${cohortId}?tab=solutions`}
-            style={{ fontSize: 13.5, color: 'var(--teal)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 20 }}
-          >
-            {t('← Back to class lists')}
-          </Link>
+        <BackLink to={`/cohorts/${cohortId}?tab=solutions`}>{t('Back to class lists')}</BackLink>
+        <div className="solution-main">
 
           {solution.hard_violations > 0 && (
             <div className="warn-banner" style={{ marginBottom: 16, borderColor: '#ef4444', background: '#fee2e2', color: '#b91c1c' }}>

@@ -7,10 +7,10 @@ export default function AuthShell({ children, center = false, logo = true }: { c
   return (
     <div className="auth-page">
       <div className="auth-lang"><LangToggle /></div>
-      <main className="auth-card" style={center ? { textAlign: 'center' } : undefined}>
+      <div className="auth-card" style={center ? { textAlign: 'center' } : undefined}>
         {logo && <Logo style={{ marginBottom: 24, justifyContent: center ? 'center' : undefined }} />}
         {children}
-      </main>
+      </div>
     </div>
   );
 }
