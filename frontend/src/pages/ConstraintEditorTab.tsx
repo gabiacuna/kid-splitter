@@ -899,7 +899,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
           <div className="constraint-header">
             <span>{t('Student A')}</span><span>{t('Student B')}</span>
             <span>{t('Type')}<HelpTip text={t('Together: same class. Separate: different classes.')} /></span>
-            <span>{t('Hard')}<HelpTip text={t('Always met; if that’s impossible, no lists are generated.')} /></span>
+            <span className="constraint-col-center">{t('Hard')}<HelpTip text={t('Always met; if that’s impossible, no lists are generated.')} /></span>
             <span>{t('Weight')}<HelpTip text={t('How much it matters compared with the others (1 a little, 10 a lot).')} /></span>
             <span />
           </div>

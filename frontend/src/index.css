@@ -811,6 +811,7 @@ tr:hover td { background: var(--bg); }
 .inline-edit-display {
   cursor: pointer;
   padding: 2px 6px;
+  margin: 0 -6px; /* cancels the horizontal padding so the text lines up; hover background still shows */
   border-radius: 4px;
   transition: background 0.15s;
 }
@@ -842,7 +843,7 @@ input[type='range'] {
   overflow: hidden;
 }
 .roster-class-header {
-  background: var(--teal-light);
+  background: color-mix(in oklch, var(--class-color, var(--teal)) 14%, var(--card)); /* tint follows the class colour */
   border-top: 4px solid var(--class-color, var(--teal));
   padding: 10px 14px;
   display: flex;
@@ -850,7 +851,7 @@ input[type='range'] {
   justify-content: space-between;
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--teal-dark);
+  color: var(--text);
 }
 .roster-student-row {
   padding: 8px 14px;
@@ -1112,7 +1113,7 @@ input[type='range'] {
 .cohort-grid { gap: 18px; }
 .cohort-card {
   border-radius: 14px;
-  border: 1.5px solid transparent;
+  border: 2px solid transparent; /* same 2px as the dashed draft border, so content lines up */
   box-shadow: 0 2px 16px oklch(20% 0.02 85 / 0.08);
 }
 .cohort-card.empty { border: 2px dashed var(--border); box-shadow: none; }
@@ -1311,9 +1312,12 @@ input[type='range'] {
 .resend-note.error { color: var(--coral); }
 
 /* ---------- Profile page (feature 11) ---------- */
-.profile-page { max-width: 640px; }
+/* Narrow column, left-aligned to the same edge as the 1100px pages (page-wrap is 1100px centred). */
+.profile-page { max-width: 640px; margin-left: max(0px, calc((100% - 1100px) / 2)); }
 .profile-section { margin-bottom: 20px; }
-.profile-heading { font-size: 16px; font-weight: 800; margin: 0 0 14px; }
+.profile-lede { margin: 0 0 14px; }
+.section-title { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
+.profile-heading { margin: 0 0 14px; }
 .profile-form { display: flex; flex-direction: column; gap: 14px; }
 .profile-form input:disabled { background: var(--bg2); color: var(--text2); cursor: not-allowed; }
 .danger-zone { border: 1.5px solid var(--coral); }
@@ -1373,6 +1377,7 @@ input[type='range'] {
 .disabled-reason { font-size: 12.5px; color: var(--text2); margin: 6px 0 0; }
 .constraints-empty { border: 2px dashed var(--border); border-radius: var(--r); background: var(--bg2); margin-bottom: 14px; }
 .constraint-header > span { display: inline-flex; align-items: center; white-space: nowrap; }
+.constraint-header > .constraint-col-center { justify-content: center; } /* over the centred .hard-check column */
 .connection-banner {
   position: sticky; top: 0; z-index: 150; display: flex; align-items: center; justify-content: center; gap: 10px;
   background: var(--warn); color: var(--warn-text); border-bottom: 1.5px solid var(--warn-border);
@@ -1395,7 +1400,7 @@ input[type='range'] {
 .share-page-title { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 4px; }
 .share-page-sub { font-size: 13.5px; color: var(--text2); margin-bottom: 32px; }
 .share-page-center { min-height: 50vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; }
-.share-page-msg-title { font-size: 20px; font-weight: 700; color: var(--text); }
+.share-page-msg-title { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; color: var(--text); }
 .share-page-msg { color: var(--text2); max-width: 420px; }
 .share-page-links { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-weight: 600; }
 @media (max-width: 640px) {

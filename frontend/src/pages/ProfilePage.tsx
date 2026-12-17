@@ -44,7 +44,7 @@ function SchoolSection() {
 
   return (
     <section className="card profile-section">
-      <h2 className="profile-heading">{t('Your details')}</h2>
+      <h2 className="section-title profile-heading">{t('Your details')}</h2>
       <form
         className="profile-form"
         onSubmit={(e) => {
@@ -164,7 +164,7 @@ function PasswordSection() {
 
   return (
     <section className="card profile-section">
-      <h2 className="profile-heading">{t('Change password')}</h2>
+      <h2 className="section-title profile-heading">{t('Change password')}</h2>
       <form className="profile-form" onSubmit={handleSubmit}>
         <div className="form-field">
           <label className="form-label" htmlFor="profile-current-password">{t('Current password')}</label>
@@ -443,15 +443,15 @@ export default function ProfilePage() {
         <PasswordSection />
 
         <section className="card profile-section">
-          <h2 className="profile-heading">{t('Export data')}</h2>
-          <p>{t('Download your cohorts, students and class lists as a spreadsheet.')}</p>
+          <h2 className="section-title profile-heading">{t('Export data')}</h2>
+          <p className="profile-lede">{t('Download your cohorts, students and class lists as a spreadsheet.')}</p>
           <button type="button" className="export-btn" onClick={() => setExporting(true)}>
             <SheetIcon />{t('Export my data (.xlsx)')}
           </button>
         </section>
 
         <section className="card profile-section danger-zone">
-          <h2 className="profile-heading">{t('Delete account')}</h2>
+          <h2 className="section-title profile-heading">{t('Delete account')}</h2>
           <p>{t('Permanently delete your login and every cohort, student, preference, solution and share link. This cannot be undone.')}</p>
           <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)}>{t('Delete my account')}</button>
         </section>

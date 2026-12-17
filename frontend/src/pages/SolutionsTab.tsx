@@ -260,7 +260,7 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
 
   return (
     <div className="card" style={{ marginBottom: 24 }}>
-      <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 16 }}>{t('Generate class lists')}</h3>
+      <h3 className="section-title" style={{ marginBottom: 16 }}>{t('Generate class lists')}</h3>
       <div className="solve-mode-row">
         <div className="dist-toggle" role="group" aria-label={t('How to choose the number of classes')}>
           <button type="button" aria-pressed={mode === 'num_classes'} className={`dist-toggle-opt${mode === 'num_classes' ? ' active' : ''}`} onClick={() => setMode('num_classes')}>
