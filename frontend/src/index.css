@@ -972,7 +972,7 @@ input[type='range'] {
 
 /* ---------- Constraint editor (features 04/05) ---------- */
 /* Its size is shared with the comments panel, which starts level with what comes under it (the first rule). */
-:root { --rules-toolbar-h: 20px; --rules-toolbar-gap: 14px; }
+:root { --rules-toolbar-h: 20px; --rules-toolbar-gap: 14px; --rules-header-h: 26px; }
 .constraint-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--rules-toolbar-gap); min-height: var(--rules-toolbar-h); }
 .constraint-count { font-size: 15px; font-weight: 700; color: var(--text2); }
 .save-status { font-size: 12.5px; color: var(--text3); }
@@ -982,7 +982,7 @@ input[type='range'] {
 .constraint-header,
 .constraint-row.binary { grid-template-columns: 1fr 1fr 130px 120px 120px 96px; }
 .constraint-header {
-  display: grid; gap: 12px; padding: 0 18px 8px;
+  display: grid; gap: 12px; padding: 0 18px 8px; height: var(--rules-header-h); /* the comments panel aligns below it */
   font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text3);
 }
 .constraint-row {
@@ -1666,11 +1666,17 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
   /* Top of the panel level with the first rule, below the "N rules" line. */
   .rules-comments-grid.is-open .comments-panel { margin-top: calc(var(--rules-toolbar-h) + var(--rules-toolbar-gap)); }
 }
+@media (min-width: 1408px) {
+  /* Wide enough to keep the column headers (see below): the first rule starts under them. */
+  .rules-comments-grid.is-open .comments-panel { margin-top: calc(var(--rules-toolbar-h) + var(--rules-toolbar-gap) + var(--rules-header-h)); }
+}
 /* Comment mode on/off is animated in RulesWithComments (lib/flip.ts); the closing panel is placed absolutely here. */
 .rules-comments-grid { position: relative; }
-/* Comment mode puts the two students on a row of their own, so their full names fit beside a 380px panel
-   at 1280px (names get ~390px; the controls take the row below). Below 641px the rows stay as they are. */
-@media (min-width: 641px) {
+/* Comment mode keeps the rules' one-line layout while they have room: from a 1408px window they are 960px+
+   wide (at 1920px they keep their full width and only slide left). Narrower, the two students get a row of
+   their own so their full names fit beside the 380px panel (at 1280px names get ~390px; the controls take the
+   row below). Below 641px rows stay as they are. */
+@media (min-width: 641px) and (max-width: 1407px) {
   .rules-comments-grid.is-open .constraint-header { display: none; }
   .rules-comments-grid.is-open .constraint-row.binary,
   .rules-comments-grid.is-open .constraint-row.unary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
