@@ -67,7 +67,7 @@ export default function InvitePage() {
   if (previewQ.isError || !preview) {
     if (httpStatus(previewQ.error) === 404) {
       return (
-        <AuthShell>
+        <AuthShell center>
           <h1 className="auth-title">{t('Invite not found')}</h1>
           <p className="auth-subtitle">{t('This invite link doesn’t exist. Check that you copied the whole link.')}</p>
           <Link to="/cohorts" className="btn btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>{t('Go to your cohorts')}</Link>

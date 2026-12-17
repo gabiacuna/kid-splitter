@@ -72,7 +72,7 @@ function ConstraintSummary({ binary, assignments, students }: ConstraintSummaryP
         onClick={() => setOpen((p) => !p)}
         style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 0 }}
       >
-        <span style={{ fontSize: 15, fontWeight: 700 }}>{t('Constraint satisfaction')}</span>
+        <span className="section-title">{t('Constraint satisfaction')}</span>
         <span style={{ fontSize: 13, color: 'var(--text3)' }}>
           {t('{n} satisfied', { n: satisfiedCount })} · {t('{n} violated', { n: violatedCount })} <span aria-hidden>{open ? '▲' : '▼'}</span>
         </span>

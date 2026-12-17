@@ -8,7 +8,7 @@ export default function AccountDeletedPage() {
   return (
     <AuthShell center>
       <h1 className="auth-title">{t('Your account was deleted')}</h1>
-      <p style={{ color: 'var(--text2)', marginTop: 8 }}>
+      <p className="auth-subtitle">
         {t('Your login and all your data have been permanently removed.')}
       </p>
       <p className="auth-link" style={{ marginTop: 20 }}>
