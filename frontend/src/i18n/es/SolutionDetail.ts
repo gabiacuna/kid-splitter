@@ -17,7 +17,6 @@ export default {
   '{n} student': '{n} alumno',
   '{n} students': '{n} alumnos',
   'Solution not found.': 'No se encontró la opción.',
-  '← Back to class lists': '← Volver a las listas de clase',
   '⚠ This solution has {n} hard constraint violation. This indicates a solver problem — do not use this arrangement.':
     '⚠ Esta opción incumple {n} preferencia obligatoria. Es un error del programa: no uses esta distribución.',
   '⚠ This solution has {n} hard constraint violations. This indicates a solver problem — do not use this arrangement.':

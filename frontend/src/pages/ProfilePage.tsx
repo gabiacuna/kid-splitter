@@ -1,5 +1,5 @@
 import { startTransition, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { downloadFile } from '../lib/download';
 import api, { accountExportPath } from '../lib/api';
@@ -10,6 +10,7 @@ import { checkDisplayName, DISPLAY_NAME_MAX, displayName } from '../lib/avatars'
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
 import Nav from '../components/Nav';
+import BackLink from '../components/BackLink';
 import { useToast } from '../components/Toast';
 import { SheetIcon } from '../components/Icons';
 import Modal from '../components/Modal';
@@ -416,11 +417,20 @@ export default function ProfilePage() {
   const t = useT();
   const [confirming, setConfirming] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Back goes to the page they came from; with no history (opened directly) it goes to the dashboard.
+  function goBack() {
+    if (location.key !== 'default') navigate(-1);
+    else navigate('/cohorts');
+  }
 
   return (
     <>
       <Nav />
       <div className="page-wrap profile-page">
+        <BackLink onClick={goBack}>{t('Back')}</BackLink>
         <div className="page-header">
           <div>
             <h1 className="page-title">{t('Your profile')}</h1>

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
 import LangToggle from './LangToggle';
@@ -15,6 +15,8 @@ export function Logo({ style }: { style?: React.CSSProperties }) {
 export default function Nav() {
   const { teacher, logout } = useAuth();
   const t = useT();
+  const { pathname } = useLocation();
+  const onSettings = pathname === '/profile';
 
   return (
     <nav className="nav" aria-label={t('Main')}>
@@ -29,7 +31,8 @@ export default function Nav() {
             <LangToggle />
             <Link
               to="/profile"
-              className="nav-icon-btn"
+              className={onSettings ? 'nav-icon-btn is-active' : 'nav-icon-btn'}
+              aria-current={onSettings ? 'page' : undefined}
               title={t('Your profile')}
               aria-label={t('Your profile')}
             >

@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 import type { BinaryConstraint, Cohort, Solution, Student, UnaryConstraint } from '../lib/types';
 import Nav from '../components/Nav';
+import BackLink from '../components/BackLink';
 import StudentListTab from './StudentListTab';
 import SolutionsTab from './SolutionsTab';
 import ShareCohortModal from '../components/ShareCohortModal';
@@ -259,6 +260,7 @@ export default function CohortDetailPage() {
     <LiveContext.Provider value={live}>
       <Nav />
       <div className="page-wrap">
+        <BackLink to="/cohorts">{t('All cohorts')}</BackLink>
         <div className="page-header">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>

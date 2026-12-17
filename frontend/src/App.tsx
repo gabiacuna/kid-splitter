@@ -18,6 +18,8 @@ import Footer from './components/Footer'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import InvitePage from './pages/InvitePage'
+import NotFoundPage from './pages/NotFoundPage'
+import SkipLink from './components/SkipLink'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -40,8 +42,10 @@ export default function App() {
         <AuthProvider>
           <ToastProvider>
             <LanguageProvider>
+              <SkipLink />
               <ConnectionBanner />
               <div className="app-body">
+              <main id="main-content" className="app-main" tabIndex={-1}>
               <ErrorBoundary>
               <Routes>
                 <Route path="/" element={<Navigate to="/cohorts" replace />} />
@@ -56,9 +60,10 @@ export default function App() {
                 <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
                 <Route path="/account-deleted" element={<AccountDeletedPage />} />
                 <Route path="/share/:token" element={<PublicSharePage />} />
-                <Route path="*" element={<Navigate to="/cohorts" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Routes>
               </ErrorBoundary>
+              </main>
               </div>
               <Footer />
             </LanguageProvider>
