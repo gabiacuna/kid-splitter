@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api, { membersApi, type CommentStatus } from '../lib/api';
 import type { BinaryConstraint, Cohort, Student, UnaryConstraint } from '../lib/types';
@@ -8,10 +8,13 @@ import { currentRule } from '../lib/comments';
 import { useCohortComments } from '../hooks/useCohortComments';
 import { useAuth } from '../hooks/useAuth';
 import { useT, translate } from '../i18n';
+import { canAnimate, flip, slidePanel } from '../lib/flip';
 import CommentsPanel, { type RuleRef } from '../components/comments/CommentsPanel';
 import ConstraintEditorTab from './ConstraintEditorTab';
 
 // The board pulls in React Flow: only loaded when someone opens it.
+/** What moves when comment mode changes the layout: each rule card, each control in it, and the list's own rows. */
+const RULE_PARTS = '.constraint-toolbar, .constraint-header, .add-constraint, .advanced-constraints > summary, .constraint-row, .constraint-row > *';
 const Whiteboard = lazy(() => import('../components/whiteboard/Whiteboard'));
 
 type Constraints = { binary: BinaryConstraint[]; unary: UnaryConstraint[] };
@@ -46,6 +49,9 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
   const cohortId = cohort.id;
   const canComment = canCommentRole(cohort.my_role);
   const [commentMode, setCommentMode] = useState(() => !canEdit);
+  const gridRef = useRef<HTMLDivElement>(null);
+  // While comment mode closes, the panel stays mounted (out of the flow) so it can tuck away.
+  const [panelLeaving, setPanelLeaving] = useState(false);
   const [status, setStatus] = useState<CommentStatus>('open');
   const [focus, setFocus] = useState<{ kind: 'binary' | 'unary'; id: string } | null>(null);
   const [focusKey, setFocusKey] = useState(0);
@@ -71,6 +77,43 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
   });
   const unread = comments.summary.data?.unread ?? 0;
   const showComments = commentMode && view === 'list';
+
+  /**
+   * Comment mode on or off. The rules slide and resize to their new places (flip) while the panel comes out
+   * of the right side, keeping a 20px gap so it seems to push them over; on the way out it tucks back in and
+   * the rules follow it.
+   */
+  const toggleCommentMode = (on: boolean) => {
+    const grid = gridRef.current;
+    const panel = grid?.querySelector<HTMLElement>('.comments-panel') ?? null;
+    if (panel) { for (const a of panel.getAnimations()) a.cancel(); panel.removeAttribute('style'); }
+    const animate = !!grid && canAnimate() && view === 'list';
+    const panelWas = panel?.getBoundingClientRect();
+    const rulesWas = grid?.querySelector('.rules-main')?.getBoundingClientRect();
+    flip(grid, RULE_PARTS, () => {
+      setCommentMode(on);
+      if (!on) setFocus(null);
+      setPanelLeaving(!on && animate && !!panel);
+    }, { nestedIn: '.constraint-row' });
+    if (!animate || !grid) return;
+    const GAP = 20;
+    if (on) {
+      const p = grid.querySelector<HTMLElement>('.comments-panel');
+      if (!p || !rulesWas) return;
+      const r = p.getBoundingClientRect();
+      // Start just right of where the rules ended, and at least fully tucked away.
+      slidePanel(p, Math.max(rulesWas.right + GAP - r.left, r.width), 'in');
+    } else if (panel?.isConnected && panelWas) {
+      // Out of the flow, pinned where it was, then tucked away just ahead of the rules' new right edge.
+      const g = grid.getBoundingClientRect();
+      const rulesNow = grid.querySelector('.rules-main')?.getBoundingClientRect();
+      Object.assign(panel.style, {
+        position: 'absolute', margin: '0', left: `${panelWas.left - g.left}px`, top: `${panelWas.top - g.top}px`, width: `${panelWas.width}px`,
+      });
+      const offset = Math.max((rulesNow ? rulesNow.right + GAP : 0) - panelWas.left, panelWas.width);
+      slidePanel(panel, offset, 'out').finished.then(() => setPanelLeaving(false), () => {});
+    }
+  };
 
   const focusRule: RuleRef | null = useMemo(() => focus && {
     kind: focus.kind,
@@ -110,10 +153,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
             type="checkbox"
             role="switch"
             checked={commentMode}
-            onChange={(e) => {
-              setCommentMode(e.target.checked);
-              if (!e.target.checked) setFocus(null);
-            }}
+            onChange={(e) => toggleCommentMode(e.target.checked)}
           />
           <span>{t('Comment mode')}</span>
           {unread > 0 && (
@@ -125,7 +165,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
         </label>
       </div>
 
-      <div className={`rules-comments-grid${showComments ? ' is-open' : ''}`}>
+      <div ref={gridRef} className={`rules-comments-grid${showComments ? ' is-open' : ''}`}>
         <div className="rules-main">
           {view === 'board' ? (
             <Suspense fallback={<div className="spinner" />}>
@@ -147,7 +187,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
             />
           )}
         </div>
-        {showComments && (
+        {(showComments || panelLeaving) && (
           <CommentsPanel
             perms={{ meId: teacher?.id, canComment, canEdit, isOwner: cohort.my_role === 'owner' }}
             members={members}

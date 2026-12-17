@@ -297,9 +297,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 }
 /* Settings gear while on /profile (aria-current="page"). */
 .nav-icon-btn.is-active {
-  background: var(--bg2);
-  color: var(--teal);
-  box-shadow: inset 0 -2px 0 var(--teal);
+  background: var(--teal-light);
+  color: var(--teal-dark);
 }
 .lang-toggle {
   display: inline-flex;
@@ -972,7 +971,9 @@ input[type='range'] {
 .column-notes { margin: 0 0 12px; padding-left: 18px; font-size: 12.5px; color: var(--text2); }
 
 /* ---------- Constraint editor (features 04/05) ---------- */
-.constraint-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; min-height: 20px; }
+/* Its size is shared with the comments panel, which starts level with what comes under it (the first rule). */
+:root { --rules-toolbar-h: 20px; --rules-toolbar-gap: 14px; }
+.constraint-toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--rules-toolbar-gap); min-height: var(--rules-toolbar-h); }
 .constraint-count { font-size: 15px; font-weight: 700; color: var(--text2); }
 .save-status { font-size: 12.5px; color: var(--text3); }
 .save-status.saving { color: var(--text2); }
@@ -1312,8 +1313,9 @@ input[type='range'] {
 .resend-note.error { color: var(--coral); }
 
 /* ---------- Profile page (feature 11) ---------- */
-/* Narrow column, left-aligned to the same edge as the 1100px pages (page-wrap is 1100px centred). */
-.profile-page { max-width: 640px; margin-left: max(0px, calc((100% - 1100px) / 2)); }
+/* Full 1100px page width; the cards sit in two columns on wide screens. */
+.profile-grid { display: grid; grid-template-columns: 1fr; gap: 0 20px; align-items: start; }
+@media (min-width: 900px) { .profile-grid { grid-template-columns: 1fr 1fr; } }
 .profile-section { margin-bottom: 20px; }
 .profile-lede { margin: 0 0 14px; }
 .section-title { font-size: 17px; font-weight: 700; letter-spacing: -0.2px; }
@@ -1652,11 +1654,20 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
 
 .rules-comments-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 @media (min-width: 960px) {
-  /* The rules take all the width left of a fixed 380px panel. */
-  .rules-comments-grid.is-open { grid-template-columns: minmax(0, 1fr) 380px; }
+  /* The rules take all the width left of a fixed 380px panel. The page stays 1100px wide (header and tabs
+     do not move); only this grid grows into the empty side margin (--gutter), up to 400px in all: left first,
+     so on wide screens the rules keep their width and just slide left; on narrower screens it also grows right. */
+  .rules-comments-grid.is-open {
+    --gutter: max(0px, (100vw - 1100px) / 2);
+    grid-template-columns: minmax(0, 1fr) 380px;
+    margin-left: calc(-1 * min(var(--gutter), 400px));
+    margin-right: calc(-1 * max(0px, min(var(--gutter), 400px - var(--gutter))));
+  }
+  /* Top of the panel level with the first rule, below the "N rules" line. */
+  .rules-comments-grid.is-open .comments-panel { margin-top: calc(var(--rules-toolbar-h) + var(--rules-toolbar-gap)); }
 }
-/* Comment mode is a wide working view: the cohort page drops its 1100px cap while it is open. */
-.page-wrap:has(.rules-comments-grid.is-open) { max-width: none; }
+/* Comment mode on/off is animated in RulesWithComments (lib/flip.ts); the closing panel is placed absolutely here. */
+.rules-comments-grid { position: relative; }
 /* Comment mode puts the two students on a row of their own, so their full names fit beside a 380px panel
    at 1280px (names get ~390px; the controls take the row below). Below 641px the rows stay as they are. */
 @media (min-width: 641px) {

@@ -438,23 +438,25 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <SchoolSection />
+        <div className="profile-grid">
+          <SchoolSection />
 
-        <PasswordSection />
+          <PasswordSection />
 
-        <section className="card profile-section">
-          <h2 className="section-title profile-heading">{t('Export data')}</h2>
-          <p className="profile-lede">{t('Download your cohorts, students and class lists as a spreadsheet.')}</p>
-          <button type="button" className="export-btn" onClick={() => setExporting(true)}>
-            <SheetIcon />{t('Export my data (.xlsx)')}
-          </button>
-        </section>
+          <section className="card profile-section">
+            <h2 className="section-title profile-heading">{t('Export data')}</h2>
+            <p className="profile-lede">{t('Download your cohorts, students and class lists as a spreadsheet.')}</p>
+            <button type="button" className="export-btn" onClick={() => setExporting(true)}>
+              <SheetIcon />{t('Export my data (.xlsx)')}
+            </button>
+          </section>
 
-        <section className="card profile-section danger-zone">
-          <h2 className="section-title profile-heading">{t('Delete account')}</h2>
-          <p>{t('Permanently delete your login and every cohort, student, preference, solution and share link. This cannot be undone.')}</p>
-          <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)}>{t('Delete my account')}</button>
-        </section>
+          <section className="card profile-section danger-zone">
+            <h2 className="section-title profile-heading">{t('Delete account')}</h2>
+            <p>{t('Permanently delete your login and every cohort, student, preference, solution and share link. This cannot be undone.')}</p>
+            <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)}>{t('Delete my account')}</button>
+          </section>
+        </div>
       </div>
       {confirming && <DeleteAccountModal onClose={() => setConfirming(false)} onExport={() => setExporting(true)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
