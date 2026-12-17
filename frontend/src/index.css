@@ -217,6 +217,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 }
 .tip-btn:hover { box-shadow: 0 0 0 3px oklch(78% 0.14 75 / 0.35); }
 .tip-btn:focus-visible { outline: 2px solid var(--warn-border); outline-offset: 2px; }
+.site-footer-note { text-wrap: pretty; } /* avoids a lone last word such as "aquí." */
 
 /* Skip link: hidden until it receives keyboard focus (first Tab on any page). */
 .skip-link {
@@ -321,6 +322,19 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .lang-toggle-btn.active {
   background: var(--teal-light);
   color: var(--teal-dark);
+}
+/* Logout: text button on wide screens; icon-only below 600px (media block below). */
+.nav-logout { padding: 6px 14px; font-size: 13px; }
+.nav-logout-icon { display: none; }
+.nav-logout:focus-visible { outline: 2.5px solid var(--teal-dark); outline-offset: 2px; }
+@media (max-width: 599px) {
+  .nav-inner { padding: 0 16px; gap: 8px; }
+  .nav-right { gap: 8px; }
+  .nav-logo { white-space: nowrap; }
+  .nav-school { display: none; }
+  .nav-logout { width: 34px; height: 34px; padding: 0; }
+  .nav-logout-text { display: none; }
+  .nav-logout-icon { display: inline-flex; font-size: 20px; }
 }
 
 /* Card */
@@ -1437,6 +1451,10 @@ input[type='range'] {
 .student-delete-warn { color: var(--coral); font-weight: 700; }
 .auth-page { position: relative; }
 .auth-lang { position: absolute; top: 16px; right: 16px; }
+/* Narrow screens: keep the card below the absolutely positioned ES/EN toggle. */
+@media (max-width: 599px) {
+  .auth-page { padding-top: 64px; }
+}
 .auth-forgot { align-self: flex-end; font-size: 12.5px; color: var(--teal-dark); font-weight: 600; text-decoration: underline; }
 button.inline-edit-display { background: none; border: none; font: inherit; color: inherit; letter-spacing: inherit; text-align: left; display: inline-flex; align-items: center; }
 
