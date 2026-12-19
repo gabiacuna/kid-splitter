@@ -484,12 +484,12 @@ function PreviewModal({
 
   return (
     <Modal title={t('Preview import')} onClose={onClose} dirty busy={confirmMutation.isPending} className="import-modal" describedBy={descId}>
-      <p id={descId} style={{ fontSize: 13.5, color: 'var(--text2)', marginBottom: 12 }}>
+      <p id={descId} className="modal-lede">
         {t('Review the students below before confirming. You can edit names and tags inline.')}
         {hasPreferences && ` ${t('Pairing preferences become soft "keep together" constraints.')}`}
       </p>
       {(skippedErrors > 0 || exactCount > 0 || similarCount > 0) && (
-        <div className="warn-banner" style={{ marginBottom: 12 }}>
+        <div className="warn-banner">
           {skippedErrors > 0 && <p>{t('Rows marked "Missing name" or "Invalid tag" will be skipped.')}</p>}
           {exactCount > 0 && <p>{exactCount === 1
             ? t('{n} row is an exact copy and is unticked.', { n: exactCount })
@@ -500,7 +500,7 @@ function PreviewModal({
         </div>
       )}
       {unclearGenderCount > 0 && (
-        <div className="warn-banner" style={{ marginBottom: 12 }}>
+        <div className="warn-banner">
           {unclearGenderCount === 1
             ? t('{n} row has a gender value we didn’t recognise.', { n: unclearGenderCount })
             : t('{n} rows have a gender value we didn’t recognise.', { n: unclearGenderCount })}
@@ -510,7 +510,7 @@ function PreviewModal({
         </div>
       )}
       {guessedGenderCount > 0 && (
-        <div className="warn-banner" style={{ marginBottom: 12 }}>
+        <div className="warn-banner">
           {guessedGenderCount === 1
             ? t('{n} gender was guessed from the first name (marked “?”).', { n: guessedGenderCount })
             : t('{n} genders were guessed from first names (marked “?”).', { n: guessedGenderCount })}
@@ -563,7 +563,7 @@ function PreviewModal({
                       value={row.first_name}
                       aria-label={t('First name, line {line}', { line })}
                       onChange={(e) => updateName(i, 'first_name', e.target.value)}
-                      style={{ width: '100%', padding: '4px 8px' }}
+                      className="import-name-input"
                     />
                   </td>
                   <td>
@@ -572,7 +572,7 @@ function PreviewModal({
                       value={row.last_name}
                       aria-label={t('Last name, line {line}', { line })}
                       onChange={(e) => updateName(i, 'last_name', e.target.value)}
-                      style={{ width: '100%', padding: '4px 8px' }}
+                      className="import-name-input"
                     />
                   </td>
                   {hasGender && (
@@ -597,10 +597,10 @@ function PreviewModal({
                       </button>
                     </td>
                   )}
-                  <td style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{row.tags.join(', ')}</td>
+                  <td className="import-cell-small import-cell-nowrap">{row.tags.join(', ')}</td>
                   {hasPreferences && (
-                    <td style={{ fontSize: 12.5 }}>
-                      {row.prefs.length === 0 ? <span style={{ color: 'var(--text3)' }}>—</span> : (
+                    <td className="import-cell-small">
+                      {row.prefs.length === 0 ? <span className="text-muted">—</span> : (
                         <div className="pref-cell">
                           {row.prefs.map((p, j) => (
                             <PreferenceChips
@@ -797,12 +797,12 @@ export default function CsvUploadButton({ cohortId }: { cohortId: string }) {
           />
           <button type="button" className="link-button" onClick={downloadTemplate}>{t('Download template')}</button>
         </div>
-        {uploadError && <span id={errId} className="form-error" role="alert" style={{ fontSize: 12 }}>{uploadError}</span>}
+        {uploadError && <span id={errId} className="form-error csv-upload-error" role="alert">{uploadError}</span>}
         <input
           ref={inputRef}
           type="file"
           accept=".csv,text/csv,application/vnd.ms-excel"
-          style={{ display: 'none' }}
+          hidden
           aria-hidden
           tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; if (f) upload(f); }}

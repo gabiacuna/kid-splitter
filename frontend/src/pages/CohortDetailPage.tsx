@@ -5,6 +5,7 @@ import api from '../lib/api';
 import type { BinaryConstraint, Cohort, Solution, Student, UnaryConstraint } from '../lib/types';
 import Nav from '../components/Nav';
 import BackLink from '../components/BackLink';
+import PageHeader from '../components/PageHeader';
 import StudentListTab from './StudentListTab';
 import SolutionsTab from './SolutionsTab';
 import ShareCohortModal from '../components/ShareCohortModal';
@@ -27,7 +28,7 @@ function InlineEdit({ value, onSave, type = 'text', placeholder, label, readOnly
   const [val, setVal] = useState(value);
   const [saving, setSaving] = useState(false);
   if (readOnly) {
-    return <span>{value || <span style={{ color: 'var(--text3)' }}>{placeholder ?? ''}</span>}</span>;
+    return <span>{value || <span className="text-muted">{placeholder ?? ''}</span>}</span>;
   }
 
   async function commit() {
@@ -50,8 +51,8 @@ function InlineEdit({ value, onSave, type = 'text', placeholder, label, readOnly
         title={t('Click to edit')}
         aria-label={label ? `${label}: ${value || placeholder || ''}. ${t('Click to edit')}` : undefined}
       >
-        {value || <span style={{ color: 'var(--text3)' }}>{placeholder ?? t('Click to edit')}</span>}
-        {saving && <span className="spinner" style={{ width: 12, height: 12, borderWidth: 2, marginLeft: 6 }} />}
+        {value || <span className="text-muted">{placeholder ?? t('Click to edit')}</span>}
+        {saving && <span className="spinner spinner-sm" />}
       </button>
     );
   }
@@ -68,7 +69,7 @@ function InlineEdit({ value, onSave, type = 'text', placeholder, label, readOnly
       }}
       onBlur={commit}
       aria-label={label}
-      style={{ fontSize: 'inherit', fontWeight: 'inherit', letterSpacing: 'inherit', padding: '2px 8px', minWidth: 160 }}
+      className="inline-edit-input"
     />
   );
 }
@@ -90,10 +91,10 @@ function DeleteModal({ cohort, onClose }: { cohort: Cohort; onClose: () => void 
 
   return (
     <Modal title={t('Delete {name}?', { name: cohort.name })} onClose={onClose} busy={mutation.isPending}>
-      <p style={{ fontSize: 13.5, color: 'var(--text2)', marginTop: 8 }}>
+      <p className="modal-text">
         {t('This will permanently remove all students, constraints, and solutions. This cannot be undone.')}
       </p>
-      {error && <p className="form-error" role="alert" style={{ marginTop: 12 }}>{error}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-footer">
         <button className="btn btn-secondary" onClick={onClose} disabled={mutation.isPending}>{t('Cancel')}</button>
         <button className="btn btn-danger" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
@@ -217,7 +218,8 @@ export default function CohortDetailPage() {
     return (
       <>
         <Nav />
-        <div className="page-wrap" style={{ paddingTop: 28 }}>
+        <div className="page-wrap">
+          <BackLink to="/cohorts">{t('All cohorts')}</BackLink>
           <ErrorState message={loadErrorMessage(error, 'We couldn’t load this cohort.')} onRetry={() => refetch()} retrying={isRefetching} />
         </div>
       </>
@@ -260,13 +262,12 @@ export default function CohortDetailPage() {
     <LiveContext.Provider value={live}>
       <Nav />
       <div className="page-wrap">
-        <BackLink to="/cohorts">{t('All cohorts')}</BackLink>
-        <div className="page-header">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <h1 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <InlineEdit value={cohort.name} onSave={saveName} label={t('Cohort name')} readOnly={!isOwner} />
-            </h1>
-            <div style={{ fontSize: 13, color: 'var(--text3)', display: 'flex', gap: 16 }}>
+        <PageHeader
+          back={{ to: '/cohorts', label: t('All cohorts') }}
+          titleRow
+          title={<InlineEdit value={cohort.name} onSave={saveName} label={t('Cohort name')} readOnly={!isOwner} />}
+          meta={
+            <>
               <span>{t('Year:')} <InlineEdit value={cohort.year?.toString() ?? ''} onSave={saveYear} type="number" placeholder={t('add year')} label={t('Year')} readOnly={!isOwner} /></span>
               <span>
                 {n === 1 ? t('{n} student', { n }) : t('{n} students', { n })} · {numClasses === 1 ? t('{n} class', { n: numClasses }) : t('{n} classes', { n: numClasses })}
@@ -274,21 +275,23 @@ export default function CohortDetailPage() {
               {!isOwner && (
                 <span>{t('Shared by {name} · {role}', { name: displayName(cohort.owner), role: roleName(cohort.my_role, t) })}</span>
               )}
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-            {live.status === 'live' && <PresenceStack people={others(live.people)} />}
-            {live.status === 'unavailable' && <LiveUnavailableHint />}
-            <button className="btn btn-primary" style={{ fontSize: 13 }} onClick={() => setShowShare(true)}>
-              {t('Share')}
-            </button>
-            {isOwner && (
-              <button className="btn btn-danger" style={{ fontSize: 13 }} onClick={() => setShowDelete(true)}>
-                {t('Delete cohort')}
+            </>
+          }
+          actions={
+            <>
+              {live.status === 'live' && <PresenceStack people={others(live.people)} />}
+              {live.status === 'unavailable' && <LiveUnavailableHint />}
+              <button className="btn btn-primary" onClick={() => setShowShare(true)}>
+                {t('Share')}
               </button>
-            )}
-          </div>
-        </div>
+              {isOwner && (
+                <button className="btn btn-danger" onClick={() => setShowDelete(true)}>
+                  {t('Delete cohort')}
+                </button>
+              )}
+            </>
+          }
+        />
 
         {!canEdit && (
           <div className="access-banner" role="note">

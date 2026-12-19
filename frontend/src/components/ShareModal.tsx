@@ -55,7 +55,7 @@ export default function ShareModal({ solutionId, shareEnabled, shareToken, onClo
 
         {!shareEnabled ? (
           <>
-            <p style={{ fontSize: 13.5, color: 'var(--text2)', marginBottom: 20 }}>
+            <p className="modal-lede">
               {t('Generate a link that anyone can use to view this class list. Recipients will see first names and class assignments only — no surnames or sensitive information.')}
             </p>
             <button
@@ -68,7 +68,7 @@ export default function ShareModal({ solutionId, shareEnabled, shareToken, onClo
           </>
         ) : (
           <>
-            <div className="share-url-row" style={{ marginBottom: 16 }}>
+            <div className="share-url-row share-modal-link">
               <input
                 type="text"
                 value={url}
@@ -77,31 +77,31 @@ export default function ShareModal({ solutionId, shareEnabled, shareToken, onClo
                 className="share-url-input"
                 onFocus={(e) => e.target.select()}
               />
-              <button className="btn btn-primary" onClick={handleCopy} style={{ flexShrink: 0 }}>
+              <button className="btn btn-primary" onClick={handleCopy}>
                 {copied ? t('Copied!') : t('Copy link')}
               </button>
             </div>
-            <hr style={{ border: 'none', borderTop: '1.5px solid var(--border)', marginBottom: 16 }} />
+            <hr className="modal-divider" />
             {confirmRevoke ? (
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <span style={{ fontSize: 13.5, color: 'var(--text2)' }}>{t('Are you sure?')}</span>
+              <div className="share-revoke-confirm">
+                <span>{t('Are you sure?')}</span>
                 <button className="btn btn-danger" onClick={() => revokeMutation.mutate()} disabled={revokeMutation.isPending}>
                   {revokeMutation.isPending ? t('Revoking…') : t('Revoke')}
                 </button>
                 <button className="btn btn-secondary" onClick={() => setConfirmRevoke(false)}>{t('Cancel')}</button>
               </div>
             ) : (
-              <button className="btn btn-ghost" style={{ color: 'var(--coral)', borderColor: 'var(--coral)' }} onClick={() => setConfirmRevoke(true)}>
+              <button className="btn btn-ghost btn-ghost-danger" onClick={() => setConfirmRevoke(true)}>
                 {t('Revoke link')}
               </button>
             )}
-            <p style={{ fontSize: 12.5, color: 'var(--text3)', marginTop: 10 }}>
+            <p className="share-revoke-note">
               {t('Revoking this link will immediately prevent anyone from accessing it.')}
             </p>
           </>
         )}
 
-        <div className="modal-footer" style={{ marginTop: 20 }}>
+        <div className="modal-footer share-modal-footer">
           <button className="btn btn-secondary" onClick={onClose}>{t('Close')}</button>
         </div>
     </Modal>

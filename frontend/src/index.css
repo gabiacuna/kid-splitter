@@ -18,6 +18,15 @@
     'opsz' 40;
 }
 
+/* Conventions (#29):
+   - Size, spacing and layout go in a class here, not in a JSX style={{…}}. Inline styles are only
+     for values that come from data: class colours, bar widths, a cohort's tint.
+   - Page headers use components/PageHeader.tsx (back link, title, subtitle or meta, actions).
+   - Buttons: .btn plus one variant (.btn-primary, -secondary, -ghost, -danger, -outline).
+     Add .btn-sm for compact buttons inside rows, banners and confirms. Header actions use the
+     default size. Don't override font-size or padding on a single button.
+   - Add a new rule next to the related section, not at the end of the file. */
+
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
@@ -160,6 +169,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   color: var(--teal);
   border: 2px dashed var(--border);
 }
+.btn-ghost-danger { color: var(--coral); border-color: var(--coral); }
 
 /* Layout: #root is a full-height column so the footer sits at the bottom even on
    short pages. Full-screen pages (auth, spinners) grow to fill .app-body instead of
@@ -359,6 +369,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   height: 36px;
   border-width: 3px;
 }
+.spinner-sm { width: 12px; height: 12px; border-width: 2px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .full-page-spinner {
@@ -471,6 +482,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   font-size: 12px;
   color: var(--text3);
 }
+/* A form's fields, one under the other. */
+.form-stack { display: flex; flex-direction: column; gap: 14px; }
+.text-muted { color: var(--text3); }
 
 .password-input-wrapper {
   display: flex;
@@ -529,6 +543,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   letter-spacing: -0.2px;
   margin-bottom: 8px;
 }
+/* The sentence under a modal title that says what the dialog does. */
+.modal-lede { font-size: 13.5px; color: var(--text2); margin-bottom: 20px; }
+.modal-divider { border: none; border-top: 1.5px solid var(--border); margin: 0 0 16px; }
 .modal-footer {
   display: flex;
   gap: 10px;
@@ -546,6 +563,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   font-size: 13.5px;
   font-weight: 500;
 }
+.warn-banner-danger { border-color: #ef4444; background: #fee2e2; color: #b91c1c; }
+.warn-banner-link { font-weight: 700; text-decoration: underline; }
 
 /* Toast */
 .toast-container {
@@ -615,6 +634,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 .auth-link a { color: var(--teal); font-weight: 600; }
 
 /* Page header */
+/* components/PageHeader.tsx: back link, title + subtitle or meta row, actions on the right. */
 .page-header {
   display: flex;
   align-items: center;
@@ -623,11 +643,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   flex-wrap: wrap;
   gap: 12px;
 }
+.page-header-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .page-title {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.4px;
 }
+.page-title-row { display: flex; align-items: center; gap: 10px; }
+.page-subtitle { font-size: 14px; color: var(--text2); }
+.page-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 13px; color: var(--text3); }
+.page-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
 /* Shared back link (components/BackLink.tsx). Fixed-height band above the page header so the
    title sits at the same height on the cohort, solution and profile pages. */
@@ -655,8 +680,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
 }
 .back-link:hover { text-decoration: underline; }
 .back-link-arrow { line-height: 1; }
-/* Solution detail: the content below the back link keeps its bottom spacing. */
-.solution-main { padding-bottom: 24px; }
 
 /* Cohort grid */
 .cohort-grid {
@@ -815,6 +838,8 @@ tr:hover td { background: var(--bg); }
   transition: background 0.15s;
 }
 .inline-edit-display:hover { background: var(--bg2); }
+.inline-edit-display .spinner { margin-left: 6px; vertical-align: middle; }
+.inline-edit-input { font-size: inherit; font-weight: inherit; letter-spacing: inherit; padding: 2px 8px; min-width: 160px; }
 
 input[type='range'] {
   border: none;
@@ -861,8 +886,14 @@ input[type='range'] {
   flex-wrap: wrap;
 }
 .roster-student-row:last-child { border-bottom: none; }
-/* Solution detail: header actions (export, share), and the preference map card under the lists. */
-.solution-head-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* Solution detail: score in the page header, the hard-violation banner, roster text,
+   and the preference map card under the lists. */
+.solution-head-score { display: inline-flex; align-items: center; gap: 6px; }
+.solution-head-score .solution-score { font-size: 22px; }
+.solution-violation-banner { margin-bottom: 20px; }
+.roster-class-count { font-weight: 500; }
+.roster-student-name { font-weight: 600; font-size: 13.5px; }
+.roster-student-row .tag-pill { font-size: 11px; }
 .solution-map-card { margin-top: 24px; }
 .solution-map-title { display: flex; align-items: center; gap: 6px; margin: 0 0 14px; min-height: 32px; }
 .solution-map-card .pref-fullscreen { top: -46px; }
@@ -912,6 +943,11 @@ input[type='range'] {
   gap: 8px;
   align-items: stretch;
 }
+.share-url-row.share-modal-link { margin-bottom: 16px; }
+.share-url-row .btn { flex-shrink: 0; }
+.share-revoke-confirm { display: flex; gap: 10px; align-items: center; font-size: 13.5px; color: var(--text2); }
+.share-revoke-note { font-size: 12.5px; color: var(--text3); margin-top: 10px; }
+.modal-footer.share-modal-footer { margin-top: 20px; }
 .share-url-input {
   flex: 1;
   font-size: 13px;
@@ -941,6 +977,14 @@ input[type='range'] {
   flex-shrink: 0;
   margin-top: 1px;
 }
+.cs-description { font-weight: 600; }
+.cs-detail { font-size: 12.5px; color: var(--sage); margin-top: 2px; }
+.constraint-summary-row.violated .cs-detail { color: var(--coral); }
+.constraint-summary-card { margin-top: 24px; }
+.constraint-summary-empty { font-size: 13.5px; color: var(--text3); }
+/* A card heading that opens and closes its content. */
+.disclosure-toggle { background: none; border: none; padding: 0; width: 100%; text-align: left; display: flex; align-items: center; justify-content: space-between; }
+.disclosure-meta { font-size: 13px; color: var(--text3); }
 
 /* Gender: click-to-cycle cell (StudentTable) */
 .gender-cycle {
@@ -1127,9 +1171,6 @@ input[type='range'] {
 }
 
 /* ---------- Cohort dashboard (feature 06) ---------- */
-.page-header { flex-wrap: wrap; gap: 12px; }
-.page-title { font-size: 26px; }
-.page-subtitle { font-size: 14px; color: var(--text2); margin-top: 4px; }
 .btn-icon { display: inline-flex; align-items: center; gap: 8px; }
 .cohort-grid { gap: 18px; }
 .cohort-card {
@@ -1138,6 +1179,12 @@ input[type='range'] {
   box-shadow: 0 2px 16px oklch(20% 0.02 85 / 0.08);
 }
 .cohort-card.empty { border: 2px dashed var(--border); box-shadow: none; }
+.cohort-section { margin-top: 36px; }
+.cohort-section > .caps-label { margin-bottom: 14px; }
+.skeleton-title { height: 20px; width: 60%; margin-bottom: 10px; }
+.skeleton-line { height: 14px; width: 40%; margin-bottom: 6px; }
+.skeleton-line-wide { width: 50%; margin-bottom: 0; }
+.skeleton-button { height: 36px; margin-top: 16px; }
 .cohort-card-top { display: flex; align-items: flex-start; gap: 8px; }
 .cohort-card-top .cohort-icon { margin-right: auto; font-size: 0; }
 .cohort-card-top .card-menu { margin-left: 0; }
@@ -1306,6 +1353,14 @@ input[type='range'] {
 .danger-zone .profile-heading { color: var(--coral); }
 .danger-zone p { font-size: 13.5px; color: var(--text2); margin: 0 0 14px; }
 .modal-text { font-size: 13.5px; color: var(--text2); margin: 0 0 8px; }
+.modal-text-tight { margin-bottom: 6px; }
+.export-pick-all { display: flex; gap: 8px; margin-bottom: 8px; }
+.export-checklist { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.export-check { display: flex; gap: 10px; align-items: flex-start; }
+.export-check.is-disabled { opacity: 0.6; }
+.export-check input { margin-top: 3px; }
+.export-check-hint { display: block; }
+.modal-footer.export-footer { margin-top: 16px; }
 .deletion-list { margin: 0 0 16px 20px; font-size: 14px; font-weight: 600; display: flex; flex-direction: column; gap: 2px; }
 .deletion-download { background: var(--bg2); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .deletion-download p { margin: 0; font-size: 13px; color: var(--text2); }
@@ -1356,6 +1411,11 @@ input[type='range'] {
 }
 .toast-close:hover { opacity: 1; background: oklch(100% 0 0 / 0.15); }
 .import-modal { max-width: 960px; width: 100%; max-height: 92vh; display: flex; flex-direction: column; }
+.import-modal .modal-lede, .import-modal .warn-banner { margin-bottom: 12px; }
+.import-name-input { width: 100%; padding: 4px 8px; }
+.import-cell-small { font-size: 12.5px; }
+.import-cell-nowrap { white-space: nowrap; }
+.csv-upload-error { font-size: 12px; }
 .disabled-reason { font-size: 12.5px; color: var(--text2); margin: 6px 0 0; }
 .constraints-empty { border: 2px dashed var(--border); border-radius: var(--r); background: var(--bg2); margin-bottom: 14px; }
 .constraint-header > span { display: inline-flex; align-items: center; white-space: nowrap; }
@@ -1365,6 +1425,15 @@ input[type='range'] {
   background: var(--warn); color: var(--warn-text); border-bottom: 1.5px solid var(--warn-border);
   padding: 9px 16px; font-size: 13.5px; font-weight: 600; text-align: center;
 }
+.solve-card { margin-bottom: 24px; }
+.solve-card > .section-title { margin-bottom: 16px; }
+.solve-card > .warn-banner, .solve-card > .form-hint { margin-bottom: 12px; }
+.solve-count-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13.5px; }
+.solve-count-row input { width: 70px; }
+.solve-preview { font-size: 13px; color: var(--text2); margin-bottom: 14px; }
+.solve-slow { font-size: 12.5px; color: var(--text3); margin-top: 8px; }
+.solve-actions .btn-primary { min-width: 180px; }
+.solution-shared-badge { align-self: flex-start; }
 .solve-mode-row { display: flex; align-items: center; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
 .solve-mode-row .dist-toggle { margin: 0; }
 .solve-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }

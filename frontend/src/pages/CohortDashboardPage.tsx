@@ -13,6 +13,7 @@ import { roleName } from '../lib/roles';
 import { displayName } from '../lib/avatars';
 import Modal from '../components/Modal';
 import ErrorState from '../components/ErrorState';
+import PageHeader from '../components/PageHeader';
 import HelpTip from '../components/HelpTip';
 import { httpStatus, isNetworkError, loadErrorMessage } from '../lib/errors';
 
@@ -31,10 +32,10 @@ function saveErrorMessage(err: unknown): string {
 function SkeletonCard() {
   return (
     <div className="cohort-card">
-      <div className="skeleton" style={{ height: 20, width: '60%', marginBottom: 10 }} />
-      <div className="skeleton" style={{ height: 14, width: '40%', marginBottom: 6 }} />
-      <div className="skeleton" style={{ height: 14, width: '50%' }} />
-      <div className="skeleton" style={{ height: 36, marginTop: 16 }} />
+      <div className="skeleton skeleton-title" />
+      <div className="skeleton skeleton-line" />
+      <div className="skeleton skeleton-line skeleton-line-wide" />
+      <div className="skeleton skeleton-button" />
     </div>
   );
 }
@@ -84,10 +85,10 @@ function CreateModal({ onClose, onCreate }: { onClose: () => void; onCreate: (c:
 
   return (
     <Modal title={t('New cohort')} onClose={onClose} dirty={dirty} busy={mutation.isPending} describedBy={`${id}-desc`}>
-      <p id={`${id}-desc`} style={{ fontSize: 13.5, color: 'var(--text2)', marginBottom: 20 }}>
+      <p id={`${id}-desc`} className="modal-lede">
         {t('Create a new class group to start adding students.')}
       </p>
-      <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={handleSubmit} noValidate className="form-stack">
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-name`}>{t('Cohort name *')}</label>
           <input
@@ -200,7 +201,7 @@ function EditModal({ cohort, onClose }: { cohort: Cohort; onClose: () => void })
 
   return (
     <Modal title={t('Edit cohort')} onClose={onClose} dirty={dirty} busy={mutation.isPending}>
-      <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <form onSubmit={handleSubmit} noValidate className="form-stack">
         <div className="form-field">
           <label className="form-label" htmlFor={`${id}-name`}>{t('Cohort name *')}</label>
           <input
@@ -249,7 +250,7 @@ function DeleteModal({ cohort, onClose }: { cohort: Cohort; onClose: () => void 
 
   return (
     <Modal title={t('Delete cohort')} onClose={onClose} busy={mutation.isPending}>
-      <p style={{ fontSize: 13.5, color: 'var(--text2)', marginBottom: 20 }}>
+      <p className="modal-lede">
         {deletePrefix}<strong>{cohort.name}</strong>{deleteSuffix} {t('This permanently removes its students, constraints, and solutions. This can’t be undone.')}
       </p>
       {serverError && <span className="form-error" role="alert">{serverError}</span>}
@@ -389,15 +390,15 @@ export default function CohortDashboardPage() {
     <>
       <Nav />
       <div className="page-wrap">
-        <div className="page-header">
-          <div>
-            <h1 className="page-title">{t('Your cohorts')}</h1>
-            <p className="page-subtitle">{t('Pick a cohort to manage students and class placements.')}</p>
-          </div>
-          <button className="btn btn-primary btn-icon" onClick={() => setShowCreate(true)}>
-            <PlusIcon /> {t('New cohort')}
-          </button>
-        </div>
+        <PageHeader
+          title={t('Your cohorts')}
+          subtitle={t('Pick a cohort to manage students and class placements.')}
+          actions={
+            <button className="btn btn-primary btn-icon" onClick={() => setShowCreate(true)}>
+              <PlusIcon /> {t('New cohort')}
+            </button>
+          }
+        />
 
         {isLoading && (
           <div className="cohort-grid">
@@ -422,8 +423,8 @@ export default function CohortDashboardPage() {
           <>
             {owned.length > 0 && <div className="cohort-grid">{owned.map(renderCard)}</div>}
             {shared.length > 0 && (
-              <section style={{ marginTop: 36 }} aria-labelledby="shared-cohorts-heading">
-                <h2 id="shared-cohorts-heading" className="caps-label" style={{ marginBottom: 14 }}>{t('Shared with me')}</h2>
+              <section className="cohort-section" aria-labelledby="shared-cohorts-heading">
+                <h2 id="shared-cohorts-heading" className="caps-label">{t('Shared with me')}</h2>
                 <div className="cohort-grid">{shared.map(renderCard)}</div>
               </section>
             )}

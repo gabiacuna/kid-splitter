@@ -6,6 +6,7 @@ import type { BinaryConstraint, ClassAssignment, Cohort, Solution, Student, Unar
 import { cohortKey } from '../lib/queryKeys';
 import Nav from '../components/Nav';
 import BackLink from '../components/BackLink';
+import PageHeader from '../components/PageHeader';
 import ShareModal from '../components/ShareModal';
 import { useToast } from '../components/Toast';
 import { classColorStyle, classLabel } from '../lib/classes';
@@ -69,15 +70,15 @@ function ConstraintSummary({ binary, assignments, students }: ConstraintSummaryP
   const violatedCount = results.length - satisfiedCount;
 
   return (
-    <div className="card" style={{ marginTop: 24 }}>
+    <div className="card constraint-summary-card">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((p) => !p)}
-        style={{ background: 'none', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 0 }}
+        className="disclosure-toggle"
       >
         <span className="section-title">{t('Constraint satisfaction')}</span>
-        <span style={{ fontSize: 13, color: 'var(--text3)' }}>
+        <span className="disclosure-meta">
           {t('{n} satisfied', { n: satisfiedCount })} · {t('{n} violated', { n: violatedCount })} <span aria-hidden>{open ? '▲' : '▼'}</span>
         </span>
       </button>
@@ -85,14 +86,14 @@ function ConstraintSummary({ binary, assignments, students }: ConstraintSummaryP
       {open && (
         <div className="constraint-summary-list">
           {results.length === 0 && (
-            <p style={{ fontSize: 13.5, color: 'var(--text3)' }}>{t('No binary constraints.')}</p>
+            <p className="constraint-summary-empty">{t('No binary constraints.')}</p>
           )}
           {results.map((r, i) => (
             <div key={i} className={`constraint-summary-row${r.satisfied ? '' : ' violated'}`}>
               <span className="cs-icon" aria-hidden>{r.satisfied ? '✓' : '✗'}</span>
               <div>
-                <div style={{ fontWeight: 600 }}>{r.description}</div>
-                <div style={{ fontSize: 12.5, color: r.satisfied ? 'var(--sage)' : 'var(--coral)', marginTop: 2 }}>{r.detail}</div>
+                <div className="cs-description">{r.description}</div>
+                <div className="cs-detail">{r.detail}</div>
               </div>
             </div>
           ))}
@@ -115,13 +116,13 @@ function ClassRoster({ assignments, students }: ClassRosterProps) {
         <div key={cn} className="roster-class-card" style={classColorStyle(cn)}>
           <div className="roster-class-header">
             <span>{classLabel(cn)}</span>
-            <span style={{ fontWeight: 500 }}>{members.length === 1 ? t('{n} student', { n: members.length }) : t('{n} students', { n: members.length })}</span>
+            <span className="roster-class-count">{members.length === 1 ? t('{n} student', { n: members.length }) : t('{n} students', { n: members.length })}</span>
           </div>
           {members.map((m) => (
             <div key={m.studentId} className="roster-student-row">
-              <span style={{ fontWeight: 600, fontSize: 13.5 }}>{m.name}</span>
+              <span className="roster-student-name">{m.name}</span>
               {m.student?.tags.map((t) => (
-                <span key={t} className="tag-pill" style={{ fontSize: 11 }}>{t}</span>
+                <span key={t} className="tag-pill">{t}</span>
               ))}
             </div>
           ))}
@@ -250,55 +251,54 @@ export default function SolutionDetailPage() {
     <>
       <Nav />
       <div className="page-wrap">
-        <BackLink to={`/cohorts/${cohortId}?tab=solutions`}>{t('Back to class lists')}</BackLink>
-        <div className="solution-main">
-
-          {solution.hard_violations > 0 && (
-            <div className="warn-banner" style={{ marginBottom: 16, borderColor: '#ef4444', background: '#fee2e2', color: '#b91c1c' }}>
-              {solution.hard_violations === 1
-                ? t('⚠ This solution has {n} hard constraint violation. This indicates a solver problem — do not use this arrangement.', { n: solution.hard_violations })
-                : t('⚠ This solution has {n} hard constraint violations. This indicates a solver problem — do not use this arrangement.', { n: solution.hard_violations })}
-              {' '}<Link to={`/cohorts/${cohortId}?tab=solutions`} style={{ fontWeight: 700, textDecoration: 'underline' }}>{t('Generate the lists again')}</Link>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-            <div>
-              <h1 className="page-title">{variantName(solution.label)}</h1>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 8, flexWrap: 'wrap' }}>
-                <span>
-                  <span className="solution-score" style={{ fontSize: 22 }}>{Math.round(solution.score)}</span>
-                  <span style={{ fontSize: 13, color: 'var(--text3)', marginLeft: 6 }}>{t('/ 100 score')}</span>
-                  <HelpTip text={t('% of flexible preferences met. Doesn’t include the gender balance.')} />
-                </span>
-                {solution.hard_violations > 0 && (
-                  <span className="badge badge-red">
-                    {solution.hard_violations === 1
-                      ? t('⚠ {n} hard violation', { n: solution.hard_violations })
-                      : t('⚠ {n} hard violations', { n: solution.hard_violations })}
-                  </span>
-                )}
-                <span className="badge badge-teal">{t('{n} soft unmet', { n: solution.soft_violations })}</span>
-              </div>
-            </div>
-            <div className="solution-head-actions">
-            {canExport && <ExportButton solutionId={solution.id} />}
-            {isOwner ? (
-              <span className="share-btn-wrap">
-                <button
-                  className={`btn ${effectiveShareEnabled ? 'btn-secondary' : 'btn-outline'}`}
-                  onClick={() => setShowShare(true)}
-                >
-                  {effectiveShareEnabled ? t('Shared ✓') : t('Share')}
-                </button>
-                <HelpTip text={t('Anyone with the link can see it without signing in.')} />
+        <PageHeader
+          back={{ to: `/cohorts/${cohortId}?tab=solutions`, label: t('Back to class lists') }}
+          title={variantName(solution.label)}
+          meta={
+            <>
+              <span className="solution-head-score">
+                <span className="solution-score">{Math.round(solution.score)}</span>
+                <span className="solution-score-unit">{t('/ 100 score')}</span>
+                <HelpTip text={t('% of flexible preferences met. Doesn’t include the gender balance.')} />
               </span>
-            ) : (
-              effectiveShareEnabled && <span className="badge badge-teal">{t('Shared publicly')}</span>
-            )}
-            </div>
+              {solution.hard_violations > 0 && (
+                <span className="badge badge-red">
+                  {solution.hard_violations === 1
+                    ? t('⚠ {n} hard violation', { n: solution.hard_violations })
+                    : t('⚠ {n} hard violations', { n: solution.hard_violations })}
+                </span>
+              )}
+              <span className="badge badge-teal">{t('{n} soft unmet', { n: solution.soft_violations })}</span>
+            </>
+          }
+          actions={
+            <>
+              {canExport && <ExportButton solutionId={solution.id} />}
+              {isOwner ? (
+                <span className="share-btn-wrap">
+                  <button
+                    className={`btn ${effectiveShareEnabled ? 'btn-secondary' : 'btn-outline'}`}
+                    onClick={() => setShowShare(true)}
+                  >
+                    {effectiveShareEnabled ? t('Shared ✓') : t('Share')}
+                  </button>
+                  <HelpTip text={t('Anyone with the link can see it without signing in.')} />
+                </span>
+              ) : (
+                effectiveShareEnabled && <span className="badge badge-teal">{t('Shared publicly')}</span>
+              )}
+            </>
+          }
+        />
+
+        {solution.hard_violations > 0 && (
+          <div className="warn-banner warn-banner-danger solution-violation-banner">
+            {solution.hard_violations === 1
+              ? t('⚠ This solution has {n} hard constraint violation. This indicates a solver problem — do not use this arrangement.', { n: solution.hard_violations })
+              : t('⚠ This solution has {n} hard constraint violations. This indicates a solver problem — do not use this arrangement.', { n: solution.hard_violations })}
+            {' '}<Link to={`/cohorts/${cohortId}?tab=solutions`} className="warn-banner-link">{t('Generate the lists again')}</Link>
           </div>
-        </div>
+        )}
 
         {studentsQ.isError && (
           <ErrorState message={loadErrorMessage(studentsQ.error, 'We couldn’t load the students’ names.')} onRetry={() => studentsQ.refetch()} retrying={studentsQ.isRefetching} />
