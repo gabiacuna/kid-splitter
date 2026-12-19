@@ -41,7 +41,7 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
         <h3 className="solution-name">{variantName(solution.label)}</h3>
         {VARIANTS[solution.label] && <p className="solution-subtitle">{variantSubtitle(solution.label)}</p>}
       </div>
-      {!isOwner && solution.share_enabled && <span className="badge badge-teal" style={{ alignSelf: 'flex-start' }}>{t('Shared publicly')}</span>}
+      {!isOwner && solution.share_enabled && <span className="badge badge-teal solution-shared-badge">{t('Shared publicly')}</span>}
       <div className="solution-score-row">
         <span className="solution-score" style={{ color: accent.fg }}>{Math.round(solution.score)}</span>
         <span className="solution-score-unit">{t('/ 100 score')}</span>
@@ -198,8 +198,8 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
   }
 
   return (
-    <div className="card" style={{ marginBottom: 24 }}>
-      <h3 className="section-title" style={{ marginBottom: 16 }}>{t('Generate class lists')}</h3>
+    <div className="card solve-card">
+      <h3 className="section-title">{t('Generate class lists')}</h3>
       <div className="solve-mode-row">
         <div className="dist-toggle" role="group" aria-label={t('How to choose the number of classes')}>
           <button type="button" aria-pressed={mode === 'num_classes'} className={`dist-toggle-opt${mode === 'num_classes' ? ' active' : ''}`} onClick={() => setMode('num_classes')}>
@@ -213,16 +213,16 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
       </div>
 
       {mode === 'num_classes' ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-          <label htmlFor={`${reasonId}-n`} style={{ fontSize: 13.5 }}>{t('Split into')}</label>
-          <input id={`${reasonId}-n`} type="number" min={MIN_CLASSES} max={MAX_CLASSES} value={numClasses} onChange={(e) => setNumClasses(e.target.value)} style={{ width: 70 }} />
-          <span style={{ fontSize: 13.5 }}>{t('classes')}</span>
+        <div className="solve-count-row">
+          <label htmlFor={`${reasonId}-n`}>{t('Split into')}</label>
+          <input id={`${reasonId}-n`} type="number" min={MIN_CLASSES} max={MAX_CLASSES} value={numClasses} onChange={(e) => setNumClasses(e.target.value)} />
+          <span>{t('classes')}</span>
         </div>
       ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-          <label htmlFor={`${reasonId}-size`} style={{ fontSize: 13.5 }}>{t('Target')}</label>
-          <input id={`${reasonId}-size`} type="number" min={2} max={200} value={targetSize} onChange={(e) => setTargetSize(e.target.value)} style={{ width: 70 }} />
-          <span style={{ fontSize: 13.5 }}>
+        <div className="solve-count-row">
+          <label htmlFor={`${reasonId}-size`}>{t('Target')}</label>
+          <input id={`${reasonId}-size`} type="number" min={2} max={200} value={targetSize} onChange={(e) => setTargetSize(e.target.value)} />
+          <span>
             {t('students per class →')}{' '}
             <strong>{resolvedNum === 1 ? t('{n} class', { n: resolvedNum }) : t('{n} classes', { n: resolvedNum })}</strong>
           </span>
@@ -230,7 +230,7 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
       )}
 
       {totalStudents > 0 && resolvedNum >= MIN_CLASSES && resolvedNum <= MAX_CLASSES && resolvedNum < totalStudents && (
-        <p style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 14 }}>
+        <p className="solve-preview">
           {t('→ {total} students will be split into {summary}', { total: totalStudents, summary: distributionSummary(totalStudents, resolvedNum) })}
         </p>
       )}
@@ -248,10 +248,10 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
         </p>
       )}
       {solveError && (
-        <div className="warn-banner" role="alert" style={{ marginBottom: 12 }}>{solveError}</div>
+        <div className="warn-banner" role="alert">{solveError}</div>
       )}
       {cancelled && (
-        <p className="form-hint" role="status" style={{ marginBottom: 12 }}>
+        <p className="form-hint" role="status">
           {t('Stopped waiting. If the server finishes anyway, the lists will appear below.')}
         </p>
       )}
@@ -262,7 +262,6 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
           onClick={handleSolve}
           disabled={!!disabledReason || solving}
           aria-describedby={disabledReason ? reasonId : undefined}
-          style={{ minWidth: 180 }}
         >
           {solving ? t('Solving… ({s} s)', { s: elapsed }) : t('Generate class lists')}
         </button>
@@ -273,7 +272,7 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
         )}
       </div>
       {solving && elapsed > 8 && (
-        <p style={{ fontSize: 12.5, color: 'var(--text3)', marginTop: 8 }}>{t('Taking longer than expected…')}</p>
+        <p className="solve-slow">{t('Taking longer than expected…')}</p>
       )}
     </div>
   );

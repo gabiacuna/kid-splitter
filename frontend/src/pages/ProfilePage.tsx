@@ -10,7 +10,7 @@ import { checkDisplayName, DISPLAY_NAME_MAX, displayName } from '../lib/avatars'
 import { useAuth } from '../hooks/useAuth';
 import { useT } from '../i18n';
 import Nav from '../components/Nav';
-import BackLink from '../components/BackLink';
+import PageHeader from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { SheetIcon } from '../components/Icons';
 import Modal from '../components/Modal';
@@ -267,7 +267,7 @@ function DeleteAccountModal({ onClose, onExport }: { onClose: () => void; onExpo
           </ul>
           {summary.cohort_plan.length > 0 && (
             <>
-              <p className="modal-text" style={{ marginBottom: 6 }}>{t('What happens to your cohorts:')}</p>
+              <p className="modal-text modal-text-tight">{t('What happens to your cohorts:')}</p>
               <ul className="deletion-list">
                 {summary.cohort_plan.map((p) => (
                   <li key={p.cohort_id}>
@@ -367,29 +367,28 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
       {!cohorts && !isError && <div className="spinner" />}
       {cohorts && (
         <>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
+          <div className="export-pick-all">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set(list.filter(selectable).map((c) => c.id)))}>{t('All')}</button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPicked(new Set())}>{t('None')}</button>
           </div>
           {list.length === 0 ? (
             <p className="form-hint">{t('You have no cohorts yet.')}</p>
           ) : (
-            <ul className="export-checklist" style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <ul className="export-checklist">
               {list.map((c) => {
                 const canPick = selectable(c);
                 return (
                   <li key={c.id}>
-                    <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', opacity: canPick ? 1 : 0.6 }}>
+                    <label className={`export-check${canPick ? '' : ' is-disabled'}`}>
                       <input
                         type="checkbox"
                         checked={canPick && selected.has(c.id)}
                         disabled={!canPick || busy}
                         onChange={() => toggle(c.id)}
-                        style={{ marginTop: 3 }}
                       />
                       <span>
                         <strong>{c.name}</strong>{c.year ? ` · ${c.year}` : ''}
-                        <span className="form-hint" style={{ display: 'block' }}>
+                        <span className="form-hint export-check-hint">
                           {canPick
                             ? t('Your role: {role}', { role: roleName(c.my_role, t) })
                             : t('Viewers and commenters can’t export student data')}
@@ -403,7 +402,7 @@ function ExportDialog({ onClose }: { onClose: () => void }) {
           )}
         </>
       )}
-      <div className="modal-footer" style={{ marginTop: 16 }}>
+      <div className="modal-footer export-footer">
         <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>{t('Cancel')}</button>
         <button type="button" className="btn btn-primary" onClick={download} disabled={!canDownload}>
           {busy ? t('Preparing…') : t('Download .xlsx')}
@@ -430,13 +429,11 @@ export default function ProfilePage() {
     <>
       <Nav />
       <div className="page-wrap profile-page">
-        <BackLink onClick={goBack}>{t('Back')}</BackLink>
-        <div className="page-header">
-          <div>
-            <h1 className="page-title">{t('Your profile')}</h1>
-            <p className="page-subtitle">{t('Manage your school details and your data.')}</p>
-          </div>
-        </div>
+        <PageHeader
+          back={{ onClick: goBack, label: t('Back') }}
+          title={t('Your profile')}
+          subtitle={t('Manage your school details and your data.')}
+        />
 
         <div className="profile-grid">
           <SchoolSection />
