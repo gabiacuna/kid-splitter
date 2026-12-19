@@ -5,21 +5,18 @@ import api, { SOLVE_TIMEOUT_MS } from '../lib/api';
 import HelpTip from '../components/HelpTip';
 import ErrorState from '../components/ErrorState';
 import { errorDetail, httpStatus, isCancelled, isNetworkError, isTimeout, loadErrorMessage } from '../lib/errors';
-import type { Solution, GenderSplit, ValidationResult } from '../lib/types';
+import type { Solution, ValidationResult } from '../lib/types';
 import { validationKey } from '../lib/queryKeys';
 import { useToast } from '../components/Toast';
-import { MIN_CLASSES, MAX_CLASSES, classColor, classLabel } from '../lib/classes';
+import { MIN_CLASSES, MAX_CLASSES } from '../lib/classes';
 import { VARIANTS, variantName, variantSubtitle, rankSolutions } from '../lib/solutions';
 import { ACCENTS } from '../lib/cohortTint';
-import RosterModal from '../components/RosterModal';
+import { ClassSizeBars, GenderBars, GenderLegend } from '../components/SolutionBars';
+import { genderTotals } from '../lib/gender';
 import { useT, translate, getLocale } from '../i18n';
 
 // Score accent by rank (not threshold), so three 90+ scores still read as ranked.
 const RANK_ACCENTS = ACCENTS.slice(0, 3);
-
-// gender_split already counts every student per class, so sizes come from it too —
-// the size bars and the gender bars can't disagree.
-const classSizes = (solution: Solution) => solution.gender_split.map((c) => c.boys + c.girls + c.unknown);
 
 function distributionSummary(total: number, n: number) {
   if (!n || n < 2) return '';
@@ -30,56 +27,6 @@ function distributionSummary(total: number, n: number) {
   return translate('{n} classes ({sizes})', { n, sizes: sizes.join(' / ') });
 }
 
-function ClassSizeBars({ solution }: { solution: Solution }) {
-  const t = useT();
-  const sizes = classSizes(solution);
-  const max = Math.max(...sizes, 1);
-  return (
-    <section className="bar-section" aria-label={t('Class sizes')}>
-      <h4 className="caps-label">{t('Class sizes')}</h4>
-      {sizes.map((size, i) => (
-        <div key={i} className="hbar-row">
-          <span className="hbar-label">{classLabel(i + 1)}</span>
-          <div className="hbar-track">
-            <div className="hbar-fill" style={{ width: `${(size / max) * 100}%`, background: classColor(i + 1) }} />
-          </div>
-          <span className="hbar-value">{size}</span>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function GenderBars({ split }: { split: GenderSplit[] }) {
-  const t = useT();
-  return (
-    <section className="bar-section" aria-label={t('Boy / girl balance')}>
-      <h4 className="caps-label">{t('Boy / girl balance')}<HelpTip text={t('Only a tie-breaker: it never breaks a preference. Students without a gender are placed freely.')} /></h4>
-      {split.map((c) => {
-        const total = c.boys + c.girls + c.unknown || 1;
-        return (
-          <div key={c.class_number} className="hbar-row">
-            <span className="hbar-label">{classLabel(c.class_number)}</span>
-            <div className="hbar-track segmented" role="img"
-              aria-label={c.unknown
-                ? t('{boys} boys, {girls} girls, {unknown} unknown', { boys: c.boys, girls: c.girls, unknown: c.unknown })
-                : t('{boys} boys, {girls} girls', { boys: c.boys, girls: c.girls })}>
-              {c.boys > 0 && <div className="seg boys" style={{ width: `${(c.boys / total) * 100}%` }} />}
-              {c.girls > 0 && <div className="seg girls" style={{ width: `${(c.girls / total) * 100}%` }} />}
-              {c.unknown > 0 && <div className="seg unknown" style={{ width: `${(c.unknown / total) * 100}%` }} />}
-            </div>
-            <span className="hbar-value small">
-              {c.unknown
-                ? t('{boys}B / {girls}G / {unknown}?', { boys: c.boys, girls: c.girls, unknown: c.unknown })
-                : t('{boys}B / {girls}G', { boys: c.boys, girls: c.girls })}
-            </span>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
 function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }: {
   solution: Solution; rank: number; showGender: boolean; onDelete: () => void; canEdit: boolean; isOwner: boolean;
 }) {
@@ -87,7 +34,6 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
   const best = rank === 0;
   const accent = RANK_ACCENTS[Math.min(rank, RANK_ACCENTS.length - 1)];
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [showRoster, setShowRoster] = useState(false);
   return (
     <article className={`solution-card${best ? ' best' : ''}${solution.hard_violations > 0 ? ' has-violations' : ''}`}>
       {best && <div className="solution-best-badge">✦ {t('BEST')}</div>}
@@ -122,9 +68,10 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
       <ClassSizeBars solution={solution} />
       {showGender && <GenderBars split={solution.gender_split} />}
       <div className="solution-actions">
-        <button type="button" className={`btn ${best ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setShowRoster(true)}>
+        {/* The class lists, preference map and export live on the solution's own page. */}
+        <Link to={`/solutions/${solution.id}`} className={`btn ${best ? 'btn-primary' : 'btn-secondary'}`}>
           {t('View class lists')}
-        </button>
+        </Link>
         {canEdit && (confirmDelete ? (
           <span className="solution-delete-confirm">
             {t('Delete this option?')}{' '}
@@ -135,7 +82,6 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
           <button type="button" className="link-button muted" onClick={() => setConfirmDelete(true)}>{t('Delete')}</button>
         ))}
       </div>
-      {showRoster && <RosterModal solution={solution} onClose={() => setShowRoster(false)} canExport={canEdit} />}
     </article>
   );
 }
@@ -144,13 +90,10 @@ function SolutionRun({ solutions, onDelete, canEdit, isOwner }: { solutions: Sol
   const t = useT();
   const ranked = rankSolutions(solutions);
   const first = ranked[0];
-  const totals = first.gender_split.reduce(
-    (acc, c) => ({ boys: acc.boys + c.boys, girls: acc.girls + c.girls, unknown: acc.unknown + c.unknown }),
-    { boys: 0, girls: 0, unknown: 0 },
-  );
+  const totals = genderTotals(first.gender_split);
   const students = totals.boys + totals.girls + totals.unknown;
   // No gender data at all -> hide the section, legend and disclosure entirely.
-  const showGender = totals.boys + totals.girls > 0;
+  const showGender = totals.showGender;
   return (
     <>
       <div className="solution-cards">
@@ -159,11 +102,7 @@ function SolutionRun({ solutions, onDelete, canEdit, isOwner }: { solutions: Sol
         ))}
       </div>
       {showGender && (
-        <div className="gender-legend" aria-hidden>
-          <span><i className="swatch boys" />{t('Boys')}</span>
-          <span><i className="swatch girls" />{t('Girls')}</span>
-          {totals.unknown > 0 && <span><i className="swatch unknown" />{t('Not set')}</span>}
-        </div>
+        <GenderLegend unknown={totals.unknown > 0} />
       )}
       {showGender && totals.unknown > 0 && (
         <p className="gender-disclosure">

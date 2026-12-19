@@ -10,11 +10,15 @@ import ShareModal from '../components/ShareModal';
 import { useToast } from '../components/Toast';
 import { classColorStyle, classLabel } from '../lib/classes';
 import { variantName } from '../lib/solutions';
-import { groupByClass, studentName } from '../lib/roster';
+import { groupByClass, preferencePairs, studentName } from '../lib/roster';
+import { canEditRole } from '../lib/roles';
+import { ExportButton, PreferenceMap } from '../components/PreferenceMap';
 import { useT } from '../i18n';
 import HelpTip from '../components/HelpTip';
 import ErrorState from '../components/ErrorState';
 import { httpStatus, loadErrorMessage } from '../lib/errors';
+import { ClassSizeBars, GenderBars, GenderLegend } from '../components/SolutionBars';
+import { genderTotals } from '../lib/gender';
 
 function computeBinarySatisfaction(
   constraint: BinaryConstraint,
@@ -127,6 +131,43 @@ function ClassRoster({ assignments, students }: ClassRosterProps) {
   );
 }
 
+/**
+ * Right-hand summary beside the class lists: preferences met, class sizes, boy/girl balance.
+ * `binary` is undefined while the preferences load: nothing is counted until then.
+ */
+function SolutionSummary({ solution, binary }: { solution: Solution; binary: BinaryConstraint[] | undefined }) {
+  const t = useT();
+  const asgn = new Map(solution.class_assignments.map((a) => [a.student_id, a.class_number]));
+  const met = (binary ?? []).filter((c) => computeBinarySatisfaction(c, asgn).satisfied).length;
+  const gender = genderTotals(solution.gender_split);
+  return (
+    <aside className="card solution-summary" aria-label={t('Summary')}>
+      <section className="bar-section" aria-label={t('Preferences met')}>
+        <h4 className="caps-label">{t('Preferences met')}</h4>
+        {!binary ? (
+          <div className="spinner" />
+        ) : binary.length === 0 ? (
+          <p className="solution-summary-empty">{t('No preferences')}</p>
+        ) : (
+          <>
+            <p className="solution-summary-met"><strong>{met}</strong> / {binary.length}</p>
+            <div className="hbar-track" role="img" aria-label={t('{met} of {total} preferences met', { met, total: binary.length })}>
+              <div className="hbar-fill" style={{ width: `${(met / binary.length) * 100}%`, background: 'var(--teal)' }} />
+            </div>
+          </>
+        )}
+      </section>
+      <ClassSizeBars solution={solution} />
+      {gender.showGender && (
+        <>
+          <GenderBars split={solution.gender_split} />
+          <GenderLegend unknown={gender.unknown > 0} />
+        </>
+      )}
+    </aside>
+  );
+}
+
 export default function SolutionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -151,6 +192,8 @@ export default function SolutionDetailPage() {
     enabled: !!cohortId,
   });
   const isOwner = cohortQ.data?.my_role === 'owner';
+  // Owners and editors can download the lists, as on the solutions tab.
+  const canExport = !!cohortQ.data && canEditRole(cohortQ.data.my_role);
 
   const studentsQ = useQuery<Student[]>({
     queryKey: ['students', cohortId],
@@ -199,6 +242,9 @@ export default function SolutionDetailPage() {
   const effectiveShareEnabled = shareEnabled ?? solution.share_enabled;
   const effectiveShareToken = shareToken;
   const binary = constraintData?.binary ?? [];
+  const classes = groupByClass(solution.class_assignments, students);
+  const names = new Map(classes.flatMap((c) => c.members.map((m) => [m.studentId, m.name] as const)));
+  const pairs = preferencePairs(binary, solution.class_assignments);
 
   return (
     <>
@@ -235,6 +281,8 @@ export default function SolutionDetailPage() {
                 <span className="badge badge-teal">{t('{n} soft unmet', { n: solution.soft_violations })}</span>
               </div>
             </div>
+            <div className="solution-head-actions">
+            {canExport && <ExportButton solutionId={solution.id} />}
             {isOwner ? (
               <span className="share-btn-wrap">
                 <button
@@ -248,15 +296,29 @@ export default function SolutionDetailPage() {
             ) : (
               effectiveShareEnabled && <span className="badge badge-teal">{t('Shared publicly')}</span>
             )}
+            </div>
           </div>
         </div>
 
         {studentsQ.isError && (
           <ErrorState message={loadErrorMessage(studentsQ.error, 'We couldn’t load the students’ names.')} onRetry={() => studentsQ.refetch()} retrying={studentsQ.isRefetching} />
         )}
-        <ClassRoster assignments={solution.class_assignments} students={students} />
+        <div className="solution-layout">
+          <ClassRoster assignments={solution.class_assignments} students={students} />
+          <SolutionSummary solution={solution} binary={constraintData?.binary} />
+        </div>
         {constraintsQ.isError && (
           <ErrorState message={loadErrorMessage(constraintsQ.error, 'We couldn’t load the preferences to check them.')} onRetry={() => constraintsQ.refetch()} retrying={constraintsQ.isRefetching} />
+        )}
+
+        {studentsQ.isSuccess && constraintsQ.isSuccess && (
+          <section className="card solution-map-card" aria-labelledby="pref-map-title">
+            <h2 id="pref-map-title" className="section-title solution-map-title">
+              {t('Preference map')}
+              <HelpTip text={t('Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are hard rules. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.')} />
+            </h2>
+            <PreferenceMap classes={classes} pairs={pairs} names={names} />
+          </section>
         )}
 
         <ConstraintSummary

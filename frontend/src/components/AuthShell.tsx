@@ -8,7 +8,8 @@ export default function AuthShell({ children, center = false, logo = true }: { c
     <div className="auth-page auth-page--lang">
       <div className="auth-lang"><LangToggle /></div>
       <div className="auth-card" style={center ? { textAlign: 'center' } : undefined}>
-        {logo && <Logo style={{ marginBottom: 24, justifyContent: center ? 'center' : undefined }} />}
+        {/* The logo is centred on every auth card, whatever the card's text alignment. */}
+        {logo && <Logo style={{ marginBottom: 24, justifyContent: 'center' }} />}
         {children}
       </div>
     </div>
