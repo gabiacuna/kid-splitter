@@ -26,8 +26,11 @@ export default {
   '{n} soft unmet': 'Flexibles sin cumplir: {n}',
   'Shared ✓': 'Compartida ✓',
   'Share': 'Compartir',
+  'Summary': 'Resumen',
+  'Preferences met': 'Preferencias cumplidas',
+  'No preferences': 'Sin preferencias',
+  '{met} of {total} preferences met': '{met} de {total} preferencias cumplidas',
   // components/RosterModal.tsx
-  '{name} — class lists': '{name} — listas de clase',
   '{n} class': '{n} clase',
   '{n} classes': '{n} clases',
   'Preference map: {students} in {classes}, {prefs} drawn as lines. The class table lists the same assignments.':
@@ -52,12 +55,7 @@ export default {
   'Download failed — try again': 'No se pudo descargar — inténtalo de nuevo',
   'Preparing…': 'Preparando…',
   'Download .xlsx': 'Descargar .xlsx',
-  'Collapse': 'Contraer',
-  'Expand': 'Expandir',
   'Close': 'Cerrar',
-  'Class roster': 'Lista de clase',
-  'Class': 'Clase',
   'Student': 'Alumno',
   'Preference map': 'Mapa de preferencias',
-  'Open full page — sharing and permalink': 'Abrir página completa — compartir y enlace permanente',
 } satisfies Record<string, string>;

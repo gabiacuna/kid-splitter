@@ -1,20 +1,13 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import api from '../lib/api';
-import type { BinaryConstraint, Solution, Student, UnaryConstraint } from '../lib/types';
-import { classColor, classColorStyle, classLabel } from '../lib/classes';
-import { variantName } from '../lib/solutions';
-import { groupByClass, pairStrokeWidth, preferencePairs, type PreferencePair } from '../lib/roster';
+import { classColor, classLabel } from '../lib/classes';
+import { groupByClass, pairStrokeWidth, type PreferencePair } from '../lib/roster';
 import { layoutMap, MAP_H, MAP_W } from '../lib/preferenceMap';
 import { useFullscreen } from '../hooks/useFullscreen';
 import { CollapseIcon, ExpandIcon, SheetIcon } from './Icons';
 import { useT } from '../i18n';
 import { downloadFile } from '../lib/download';
-import Modal from './Modal';
-import HelpTip from './HelpTip';
-import ErrorState from './ErrorState';
-import { loadErrorMessage } from '../lib/errors';
+
+/* The solution page's preference map (students as dots per class, preferences as lines) and its .xlsx export. */
 
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join('');
@@ -22,7 +15,7 @@ const initials = (name: string) =>
 const PAIR_TYPES = ['together', 'separate'] as const;
 type PairType = typeof PAIR_TYPES[number];
 
-function PreferenceMap({ classes, pairs, names }: {
+export function PreferenceMap({ classes, pairs, names }: {
   classes: ReturnType<typeof groupByClass>;
   pairs: PreferencePair[];
   names: Map<string, string>;
@@ -125,7 +118,7 @@ function PreferenceMap({ classes, pairs, names }: {
   );
 }
 
-function ExportButton({ solutionId }: { solutionId: string }) {
+export function ExportButton({ solutionId }: { solutionId: string }) {
   const t = useT();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -148,88 +141,5 @@ function ExportButton({ solutionId }: { solutionId: string }) {
         <SheetIcon />{busy ? t('Preparing…') : t('Download .xlsx')}
       </button>
     </div>
-  );
-}
-
-export default function RosterModal({ solution, onClose, canExport }: { solution: Solution; onClose: () => void; canExport: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const t = useT();
-  const titleId = `roster-title-${solution.id}`;
-  const cohortId = solution.cohort_id;
-
-  const { data: students, isLoading: loadingStudents, isError: studentsFailed, error: studentsError, refetch: refetchStudents, isRefetching: refetchingStudents } = useQuery<Student[]>({
-    queryKey: ['students', cohortId],
-    queryFn: () => api.get(`/cohorts/${cohortId}/students`).then((r) => r.data),
-  });
-  const { data: constraints, isError: constraintsFailed, error: constraintsError, refetch: refetchConstraints, isRefetching: refetchingConstraints } = useQuery<{ binary: BinaryConstraint[]; unary: UnaryConstraint[] }>({
-    queryKey: ['constraints', cohortId],
-    queryFn: () => api.get(`/cohorts/${cohortId}/constraints`).then((r) => r.data),
-    enabled: expanded, // only the preference map needs these
-  });
-
-  const classes = useMemo(() => groupByClass(solution.class_assignments, students ?? []), [solution, students]);
-  const names = useMemo(() => new Map(classes.flatMap((c) => c.members.map((m) => [m.studentId, m.name] as const))), [classes]);
-  const pairs = useMemo(() => preferencePairs(constraints?.binary ?? [], solution.class_assignments), [constraints, solution]);
-
-  return (
-    <Modal labelledBy={titleId} onClose={onClose} className={`roster-modal${expanded ? ' expanded' : ''}`} overlayClassName="roster-overlay">
-        <div className="roster-modal-header">
-          <h2 id={titleId} className="roster-modal-title">{t('{name} — class lists', { name: variantName(solution.label) })}</h2>
-          <button type="button" className="pill-btn" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-            {expanded ? <CollapseIcon /> : <ExpandIcon />}{expanded ? t('Collapse') : t('Expand')}
-          </button>
-          <button type="button" className="roster-close" aria-label={t('Close')} onClick={onClose}><span aria-hidden>✕</span></button>
-        </div>
-
-        {studentsFailed ? (
-          <ErrorState message={loadErrorMessage(studentsError, 'We couldn’t load the students.')} onRetry={() => refetchStudents()} retrying={refetchingStudents} />
-        ) : loadingStudents ? <div className="spinner" /> : !expanded ? (
-          <div className="roster-compact">
-            {classes.map((c) => (
-              <section key={c.classNumber} className="roster-block" aria-label={classLabel(c.classNumber)}>
-                <h3 className="roster-block-head"><span>{classLabel(c.classNumber)}</span><span>{c.members.length === 1 ? t('{n} student', { n: c.members.length }) : t('{n} students', { n: c.members.length })}</span></h3>
-                <ul className="chip-list">
-                  {c.members.map((m) => <li key={m.studentId} className="name-chip">{m.name}</li>)}
-                </ul>
-              </section>
-            ))}
-          </div>
-        ) : (
-          <div className="roster-expanded">
-            <section className="roster-col">
-              <div className="roster-col-head">
-                <h3 className="caps-label">{t('Class roster')}</h3>
-                {canExport && <ExportButton solutionId={solution.id} />}
-              </div>
-              <div className="roster-table" role="table" aria-label={t('Class roster')}>
-                <div className="roster-table-head" role="row">
-                  <span role="columnheader">{t('Class')}</span><span role="columnheader">{t('Student')}</span>
-                </div>
-                {classes.flatMap((c) => c.members.map((m) => (
-                  <div key={m.studentId} className="roster-table-row" role="row">
-                    <span role="cell" className="roster-table-class" style={classColorStyle(c.classNumber)}>{classLabel(c.classNumber)}</span>
-                    <span role="cell">{m.name}</span>
-                  </div>
-                )))}
-              </div>
-            </section>
-            <section className="roster-col">
-              <div className="roster-col-head">
-                <h3 className="caps-label">
-                  {t('Preference map')}
-                  <HelpTip text={t('Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are hard rules. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.')} />
-                </h3>
-              </div>
-              {constraintsFailed && (
-                <ErrorState compact message={loadErrorMessage(constraintsError, 'We couldn’t load the preferences, so no lines are drawn.')} onRetry={() => refetchConstraints()} retrying={refetchingConstraints} />
-              )}
-              <PreferenceMap classes={classes} pairs={pairs} names={names} />
-            </section>
-            <p className="roster-fullpage">
-              <Link to={`/solutions/${solution.id}`}>{t('Open full page — sharing and permalink')}</Link>
-            </p>
-          </div>
-        )}
-    </Modal>
   );
 }
