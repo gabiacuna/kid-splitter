@@ -197,7 +197,7 @@ export default function Composer({ label, placeholder, submitLabel, members, com
               )}
               <label className="comments-check">
                 <input type="checkbox" checked={draftHard} onChange={(e) => setDraft((d) => ({ ...d, is_hard: e.target.checked }))} />
-                {t('Hard')}
+                {t('Required')}
               </label>
               <label className="suggest-field">
                 <span>{t('Weight')}</span>

@@ -3,7 +3,7 @@ export default {
   'Click to edit': 'Haz clic para editar',
   'Failed to delete cohort. Try again.': 'No se pudo eliminar el grupo. Inténtalo de nuevo.',
   'Delete {name}?': '¿Eliminar {name}?',
-  'This will permanently remove all students, constraints, and solutions. This cannot be undone.': 'Esto eliminará permanentemente a todos los alumnos, preferencias y opciones. No se puede deshacer.',
+  'This will permanently remove all students, preferences and class lists. This cannot be undone.': 'Esto eliminará permanentemente a todos los alumnos, preferencias y listas de clase. No se puede deshacer.',
   'Cancel': 'Cancelar',
   'Deleting…': 'Eliminando…',
   'Delete cohort': 'Eliminar grupo',
@@ -15,7 +15,6 @@ export default {
   '{n} class': '{n} clase',
   '{n} classes': '{n} clases',
   'Students': 'Alumnos',
-  'Constraints': 'Preferencias',
   'Solutions': 'Listas de clase',
   // pages/RegisterPage.tsx
   'School name is required.': 'El nombre del colegio es obligatorio.',

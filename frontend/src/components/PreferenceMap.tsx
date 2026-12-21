@@ -94,7 +94,7 @@ export function PreferenceMap({ classes, pairs, names }: {
               return (
                 <span key={`${p.type}-${other}`} className={`pref-focus-item ${p.type}`}>
                   {p.type === 'together' ? t('together with {name}', { name: names.get(other) ?? '' }) : t('apart from {name}', { name: names.get(other) ?? '' })}
-                  {' '}<span className="pref-focus-weight">({p.hard ? t('hard') : t('weight {w}', { w: Math.round(p.weight * 10) / 10 })})</span>
+                  {' '}<span className="pref-focus-weight">({p.hard ? t('required') : t('weight {w}', { w: Math.round(p.weight * 10) / 10 })})</span>
                   {' '}{p.met ? '✓' : `✗ ${t('(not met)')}`}
                 </span>
               );

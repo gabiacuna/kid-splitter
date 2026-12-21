@@ -21,18 +21,18 @@ type Constraints = { binary: BinaryConstraint[]; unary: UnaryConstraint[] };
 
 /** "Tomás Rojas y Lucas Muñoz · Separados": the rule as the panel names it. */
 function ruleLabel(kind: 'binary' | 'unary', id: string, data: Constraints | undefined, students: Student[], t: typeof translate): string {
-  if (!data) return t('Rule');
+  if (!data) return t('Preference');
   const name = (sid: string) => {
     const s = students.find((x) => x.id === sid);
     return s ? `${s.first_name} ${s.last_name}` : '?';
   };
   if (kind === 'binary') {
     const b = data.binary.find((x) => x.id === id);
-    if (!b) return t('a deleted rule');
+    if (!b) return t('a deleted preference');
     return `${t('{a} and {b}', { a: name(b.student_a_id), b: name(b.student_b_id) })} · ${b.type === 'together' ? t('Together') : t('Separate')}`;
   }
   const u = data.unary.find((x) => x.id === id);
-  return u ? name(u.student_id) : t('a deleted rule');
+  return u ? name(u.student_id) : t('a deleted preference');
 }
 
 /**
@@ -144,7 +144,7 @@ export default function RulesWithComments({ cohort, canEdit, onGoToSolutions, vi
   return (
     <div className="rules-comments">
       <div className="rules-toolbar">
-        <div className="view-toggle" role="group" aria-label={t('Rules view')}>
+        <div className="view-toggle" role="group" aria-label={t('Preferences view')}>
           <button type="button" aria-pressed={view === 'list'} onClick={() => onViewChange('list')}>{t('List')}</button>
           <button type="button" aria-pressed={view === 'board'} onClick={() => onViewChange('board')}>{t('Whiteboard')}</button>
         </div>

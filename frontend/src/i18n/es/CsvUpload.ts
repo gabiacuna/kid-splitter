@@ -71,7 +71,7 @@ export default {
   'Some rows aren’t valid (e.g. a name over 100 characters). Check them and try again.': 'Algunas filas no son válidas (p. ej. un nombre de más de 100 caracteres). Revísalas e inténtalo de nuevo.',
   'Preview import': 'Vista previa de la importación',
   'Review the students below before confirming. You can edit names and tags inline.': 'Revisa los alumnos antes de confirmar. Puedes corregir los nombres directamente en la tabla.',
-  'Pairing preferences become soft "keep together" constraints.': 'Los compañeros que elijan se guardan como preferencias flexibles de «juntos».',
+  'Chosen classmates are saved as flexible “together” preferences.': 'Los compañeros que elijan se guardan como preferencias flexibles de «juntos».',
   'Rows marked "Missing name" or "Invalid tag" will be skipped.': 'Las filas marcadas como «Falta el nombre» o «Etiqueta no válida» se omitirán.',
   '{n} row is an exact copy and is unticked.': '{n} fila es una copia exacta y está desmarcada.',
   '{n} rows are exact copies and are unticked.': '{n} filas son copias exactas y están desmarcadas.',

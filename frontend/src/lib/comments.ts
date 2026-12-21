@@ -52,7 +52,7 @@ export function currentRule(
 export function describeSuggestion(s: CommentSuggestion, current: CurrentRule | null, t: T): string {
   const change = (from: string | undefined, to: string) => (from === undefined ? to : `${from} → ${to}`);
   const typeLabel = (v: string) => (v === 'together' ? t('Together') : t('Separate'));
-  const hardLabel = (v: boolean) => (v ? t('Hard') : t('Soft'));
+  const hardLabel = (v: boolean) => (v ? t('Required') : t('Flexible'));
   const parts: string[] = [];
   const fromType = current && current.type !== undefined ? typeLabel(current.type) : undefined;
   const fromHard = current && current.is_hard !== undefined ? hardLabel(current.is_hard) : undefined;
@@ -91,12 +91,12 @@ export function mentionIdsFor(body: string, picked: PickedMention[]): string[] {
 /** One plain sentence for a failed comment action. */
 export function commentErrorMessage(err: unknown, t: T, fallback: string): string {
   if (isNetworkError(err)) return t('We can’t reach the server. Check your connection.');
-  if (errorCode(err) === 'duplicate_rule') return t('This rule already exists.');
+  if (errorCode(err) === 'duplicate_rule') return t('This preference already exists.');
   switch (httpStatus(err)) {
     case 403: return t('You don’t have permission to do this.');
     case 404: return t('This is no longer there. Reload the page.');
     case 409: return t('This suggestion was already applied or dismissed.');
-    case 410: return t('The rule this suggestion is about was deleted.');
+    case 410: return t('The preference this suggestion is about was deleted.');
     case 429: return t('Too many attempts. Wait a few minutes and try again.');
     default: return t(fallback);
   }

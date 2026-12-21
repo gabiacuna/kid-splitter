@@ -262,7 +262,7 @@ function DeleteAccountModal({ onClose, onExport }: { onClose: () => void; onExpo
           <ul className="deletion-list">
             <li>{count(summary.cohorts, '{n} cohort', '{n} cohorts')}</li>
             <li>{count(summary.students, '{n} student', '{n} students')}</li>
-            <li>{count(summary.solutions, '{n} saved solution option', '{n} saved solution options')}</li>
+            <li>{count(summary.solutions, '{n} saved set of class lists', '{n} saved sets of class lists')}</li>
             <li>{count(summary.share_links, '{n} active share link', '{n} active share links')}</li>
           </ul>
           {summary.cohort_plan.length > 0 && (
@@ -450,7 +450,7 @@ export default function ProfilePage() {
 
           <section className="card profile-section danger-zone">
             <h2 className="section-title profile-heading">{t('Delete account')}</h2>
-            <p>{t('Permanently delete your login and every cohort, student, preference, solution and share link. This cannot be undone.')}</p>
+            <p>{t('Permanently delete your login and every cohort, student, preference, class list and share link. This cannot be undone.')}</p>
             <button type="button" className="btn btn-danger" onClick={() => setConfirming(true)}>{t('Delete my account')}</button>
           </section>
         </div>

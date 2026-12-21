@@ -486,7 +486,7 @@ function PreviewModal({
     <Modal title={t('Preview import')} onClose={onClose} dirty busy={confirmMutation.isPending} className="import-modal" describedBy={descId}>
       <p id={descId} className="modal-lede">
         {t('Review the students below before confirming. You can edit names and tags inline.')}
-        {hasPreferences && ` ${t('Pairing preferences become soft "keep together" constraints.')}`}
+        {hasPreferences && ` ${t('Chosen classmates are saved as flexible “together” preferences.')}`}
       </p>
       {(skippedErrors > 0 || exactCount > 0 || similarCount > 0) && (
         <div className="warn-banner">

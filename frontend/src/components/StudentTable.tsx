@@ -192,7 +192,7 @@ export default function StudentTable({ cohortId, students, readOnly = false }: S
       qc.invalidateQueries({ queryKey: ['validation', cohortId] });
       // Only claim rules were removed when there were some.
       showToast(s.rules > 0
-        ? t('Student removed. Any constraints involving {name} were also removed.', { name: s.name })
+        ? t('Student removed. Any preferences involving {name} were also removed.', { name: s.name })
         : t('{name} removed.', { name: s.name }), 'success');
       setConfirmDelete(null);
     },
@@ -270,7 +270,7 @@ export default function StudentTable({ cohortId, students, readOnly = false }: S
               <th scope="col">{t('First name')}</th>
               <th scope="col">{t('Last name')}</th>
               <th scope="col">{t('Gender')}</th>
-              <th scope="col">{t('Tags')}<HelpTip text={t('Free labels (e.g. “support”) for group rules.')} /></th>
+              <th scope="col">{t('Tags')}<HelpTip text={t('Free labels (e.g. “support”) for group preferences.')} /></th>
               {!readOnly && <th scope="col">{t('Actions')}</th>}
             </tr>
           </thead>

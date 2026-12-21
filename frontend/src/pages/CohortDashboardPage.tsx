@@ -165,7 +165,7 @@ function GenderBalanceField({ id, checked, onChange, disabled }: { id: string; c
       <span>
         <label htmlFor={id}>{t('Prioritize a balanced mix of boys and girls per class')}</label>
         <HelpTip text={t('Only a tie-breaker: it never breaks a preference. Students without a gender are placed freely.')} />
-        <span id={`${id}-cap`} className="checkbox-caption">{t('Added as a soft constraint the solver weighs alongside your other preferences.')}</span>
+        <span id={`${id}-cap`} className="checkbox-caption">{t('Added as a flexible preference, weighed alongside your other preferences.')}</span>
       </span>
     </div>
   );
@@ -251,7 +251,7 @@ function DeleteModal({ cohort, onClose }: { cohort: Cohort; onClose: () => void 
   return (
     <Modal title={t('Delete cohort')} onClose={onClose} busy={mutation.isPending}>
       <p className="modal-lede">
-        {deletePrefix}<strong>{cohort.name}</strong>{deleteSuffix} {t('This permanently removes its students, constraints, and solutions. This can’t be undone.')}
+        {deletePrefix}<strong>{cohort.name}</strong>{deleteSuffix} {t('This permanently removes its students, preferences and class lists. This can’t be undone.')}
       </p>
       {serverError && <span className="form-error" role="alert">{serverError}</span>}
       <div className="modal-footer">
@@ -376,7 +376,7 @@ export default function CohortDashboardPage() {
                   ) : (
                     <div className="cohort-empty-note">
                       <strong>{t('No solves yet')}</strong>
-                      <span>{t('Add constraints and run your first solve.')}</span>
+                      <span>{t('Add the students and generate your first class lists.')}</span>
                     </div>
                   )}
                   <Link to={`/cohorts/${c.id}`} className={`btn ${solved ? 'btn-primary' : 'btn-secondary'} cohort-open`}>

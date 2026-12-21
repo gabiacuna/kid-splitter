@@ -25,7 +25,7 @@ export default {
   'We couldn’t load the class lists.': 'No pudimos cargar las listas de clase.',
   'We couldn’t load these class lists.': 'No pudimos cargar estas listas de clase.',
   'We couldn’t load what will be deleted.': 'No pudimos cargar lo que se eliminará.',
-  'We couldn’t check your rules for contradictions.': 'No pudimos comprobar si tus reglas se contradicen.',
+  'We couldn’t check your preferences for contradictions.': 'No pudimos comprobar si tus preferencias se contradicen.',
   'That cohort doesn’t exist or was deleted.': 'Ese grupo no existe o fue eliminado.',
   'This cohort no longer exists. Reload the page.': 'Este grupo ya no existe. Recarga la página.',
   'Some fields aren’t valid. Check them and try again.': 'Algunos campos no son válidos. Revísalos e inténtalo de nuevo.',

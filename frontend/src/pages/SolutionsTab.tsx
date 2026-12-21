@@ -53,10 +53,10 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
       </div>
       <div className="stat-chips">
         <div className="stat-chip" style={{ background: accent.bg, color: accent.fg }}>
-          <span>{t('Soft violations')}</span><strong>{solution.soft_violations}</strong>
+          <span>{t('Flexible not met')}</span><strong>{solution.soft_violations}</strong>
         </div>
         <div className={`stat-chip${solution.hard_violations ? ' danger' : ' neutral'}`}>
-          <span>{t('Hard violations')}</span><strong>{solution.hard_violations}</strong>
+          <span>{t('Required not met')}</span><strong>{solution.hard_violations}</strong>
         </div>
       </div>
       {solution.solver_metadata?.status === 'FEASIBLE' && (
@@ -74,7 +74,7 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
         </Link>
         {canEdit && (confirmDelete ? (
           <span className="solution-delete-confirm">
-            {t('Delete this option?')}{' '}
+            {t('Delete these class lists?')}{' '}
             <button type="button" className="link-button danger" onClick={onDelete}>{t('Delete')}</button>{' '}
             <button type="button" className="link-button" onClick={() => setConfirmDelete(false)}>{t('Cancel')}</button>
           </span>
@@ -147,9 +147,9 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
 
   let disabledReason = '';
   let reasonLinksToRules = false;
-  if (rulesState === 'loading') disabledReason = t('Checking your rules…');
-  else if (rulesState === 'error') disabledReason = t('We couldn’t check the rules.');
-  else if (hasContradictions) { disabledReason = t('Resolve constraint contradictions before solving.'); reasonLinksToRules = true; }
+  if (rulesState === 'loading') disabledReason = t('Checking your preferences…');
+  else if (rulesState === 'error') disabledReason = t('We couldn’t check the preferences.');
+  else if (hasContradictions) { disabledReason = t('Resolve contradicting preferences before generating the lists.'); reasonLinksToRules = true; }
   else if (totalStudents === 0) disabledReason = t('Add students before solving.');
   else if (!resolvedNum || resolvedNum < MIN_CLASSES) disabledReason = t('Minimum {min} classes.', { min: MIN_CLASSES });
   else if (resolvedNum > MAX_CLASSES) disabledReason = t('Maximum {max} classes — raise the target class size.', { max: MAX_CLASSES });
@@ -172,16 +172,16 @@ function SolvePanel({ cohortId, hasContradictions, rulesState, onRetryRules, ret
         setCancelled(true);
         onSolved(); // the server may still finish and save the lists; refresh in case it already did
       } else if (isTimeout(err)) {
-        setSolveError(t('This is taking too long. Try again; if it keeps happening, try fewer rules or a different number of classes.'));
+        setSolveError(t('This is taking too long. Try again; if it keeps happening, try fewer preferences or a different number of classes.'));
       } else if (isNetworkError(err)) {
         setSolveError(t('We lost the connection while generating. Check your connection and try again.'));
       } else if (status === 422) {
         // The backend uses 422 for three cases; tell them apart by the detail.
         const detail = errorDetail(err);
         if (detail && typeof detail === 'object') {
-          setSolveError(t('Some rules contradict each other. Fix them in the Preferences tab, then try again.'));
+          setSolveError(t('Some preferences contradict each other. Fix them in the Preferences tab, then try again.'));
         } else if (typeof detail === 'string' && detail.includes('feasible')) {
-          setSolveError(t('No valid arrangement exists with these constraints. Check for conflicting hard constraints.'));
+          setSolveError(t('No arrangement meets all the required preferences. Check which ones contradict each other, or add a class.'));
         } else {
           setSolveError(t('Number of classes cannot exceed number of students ({total}).', { total: totalStudents }));
         }
@@ -307,7 +307,7 @@ export default function SolutionsTab({ cohortId, numStudents, numClasses, canEdi
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.delete(`/solutions/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['solutions', cohortId] }),
-    onError: () => showToast(t('Failed to delete solution.'), 'error'),
+    onError: () => showToast(t('Failed to delete these class lists.'), 'error'),
   });
 
   if (isLoading) return <div><div className="spinner" /></div>;

@@ -48,7 +48,7 @@ test('constraint editor: conflict groups, autosave, advanced rules, narrow layou
   await expect(page.locator('.constraint-row.binary .conflict-badge')).toHaveCount(3);
   // Conflicting rules are pulled to the top under their own heading, the rest follow.
   const heads = page.locator('.rules-section-head');
-  await expect(heads).toHaveText(['Conflict 1', 'Other rules (2)']);
+  await expect(heads).toHaveText(['Conflict 1', 'Other preferences (2)']);
   const firstThree = rows(page).locator('.conflict-badge');
   for (let i = 0; i < 3; i++) await expect(rows(page).nth(i).locator('.conflict-badge')).toHaveText('1');
   await expect(rows(page).nth(3).locator('.conflict-badge')).toHaveCount(0);
@@ -65,7 +65,7 @@ test('constraint editor: conflict groups, autosave, advanced rules, narrow layou
   await expect(banner.locator('.conflict-chip')).toHaveCount(3);
 
   await page.goto(`/cohorts/${cohort.id}?tab=solutions`);
-  await expect(page.getByText('Resolve constraint contradictions before solving.')).toBeVisible();
+  await expect(page.getByText('Resolve contradicting preferences before generating the lists.')).toBeVisible();
   await page.goto(url);
 
   // --- 05: autosave; a full slider drag is one PUT
@@ -111,13 +111,13 @@ test('constraint editor: conflict groups, autosave, advanced rules, narrow layou
 
   // new row: incomplete stays client-side, complete row POSTs once then PUTs
   reset();
-  await page.getByRole('button', { name: '+ Add constraint' }).click();
+  await page.getByRole('button', { name: '+ Add preference' }).click();
   await rows(page).last().locator('select[aria-label="Student A"]').selectOption({ label: 'Hugo Diaz' });
   await page.waitForTimeout(1200);
   expect(writes).toEqual([]);
   await page.reload();
   await expect(rows(page)).toHaveCount(5);
-  await page.getByRole('button', { name: '+ Add constraint' }).click();
+  await page.getByRole('button', { name: '+ Add preference' }).click();
   const fresh = rows(page).last();
   await fresh.locator('select[aria-label="Student A"]').selectOption({ label: 'Hugo Diaz' });
   await fresh.locator('select[aria-label="Student B"]').selectOption({ label: 'Fiona Lee' });
@@ -136,7 +136,7 @@ test('constraint editor: conflict groups, autosave, advanced rules, narrow layou
 
   // delete asks for confirmation
   reset();
-  await rowWith(page, 'Hugo', 'Fiona').getByRole('button', { name: 'Delete rule' }).click();
+  await rowWith(page, 'Hugo', 'Fiona').getByRole('button', { name: 'Delete preference' }).click();
   await rowWith(page, 'Hugo', 'Fiona').getByRole('button', { name: 'Yes' }).click();
   await expect(rowWith(page, 'Hugo', 'Fiona')).toHaveCount(0);
   expect(writes.some((w) => w.startsWith('DELETE'))).toBe(true);
@@ -146,11 +146,11 @@ test('constraint editor: conflict groups, autosave, advanced rules, narrow layou
   expect(await adv.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
   await adv.locator('summary').click();
   reset();
-  await adv.getByRole('button', { name: '+ Add advanced rule' }).click();
+  await adv.getByRole('button', { name: '+ Add advanced preference' }).click();
   const u = adv.locator('.constraint-row.unary').last();
   await u.locator('select[aria-label="Student"]').selectOption({ label: 'Chloe Reyes' });
   await expect.poll(() => writes.some((w) => w.startsWith('POST') && w.includes('/unary'))).toBe(true);
-  await u.getByRole('button', { name: 'Delete rule' }).click();
+  await u.getByRole('button', { name: 'Delete preference' }).click();
   await u.getByRole('button', { name: 'Yes' }).click();
   await expect.poll(() => writes.some((w) => w.startsWith('DELETE') && w.includes('/unary'))).toBe(true);
 

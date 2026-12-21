@@ -99,7 +99,7 @@ export default function AddStudentForm({ cohortId }: { cohortId: string }) {
       <div className="form-field">
         <label className="form-label" htmlFor={`${id}-tag`}>
           {t('Tags (optional)')}
-          <HelpTip text={t('Free labels (e.g. “support”) for group rules.')} />
+          <HelpTip text={t('Free labels (e.g. “support”) for group preferences.')} />
         </label>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
           {tags.map((tag) => (

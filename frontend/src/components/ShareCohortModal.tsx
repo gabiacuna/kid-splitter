@@ -333,7 +333,7 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
           onConfirm: () => removeMutation.mutate(m.teacher_id), onCancel: () => setConfirming(null),
         } : null)}
         {renderConfirm(transferKey, confirming === transferKey ? {
-          message: t('{name} becomes the owner. You become an editor: you can still edit students and rules, but only the owner can manage members, sharing or deleting the cohort.', { name }),
+          message: t('{name} becomes the owner. You become an editor: you can still edit students and preferences, but only the owner can manage members, sharing or deleting the cohort.', { name }),
           actionLabel: t('Make owner'), busy: transferMutation.isPending,
           onConfirm: () => transferMutation.mutate(m.teacher_id), onCancel: () => setConfirming(null),
         } : null)}
@@ -526,7 +526,7 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
           <p className="share-cohort-footer-hint">
             <strong>{permissionLabel(inviteRole, t)}</strong>
             {': '}
-            {inviteRole === 'editor' && t('changes students and rules and generates class lists.')}
+            {inviteRole === 'editor' && t('changes students and preferences and generates class lists.')}
             {inviteRole === 'commenter' && t('sees everything and leaves comments, but changes nothing.')}
             {inviteRole === 'viewer' && t('sees everything but changes nothing.')}
           </p>
@@ -541,7 +541,7 @@ export default function ShareCohortModal({ cohort, onClose }: Props) {
             {t('Leave cohort')}
           </button>
         )}
-        <button type="button" className="btn btn-secondary share-cohort-done" onClick={onClose}>{t('All set')}</button>
+        <button type="button" className="btn btn-secondary share-cohort-done" onClick={onClose}>{t('Done')}</button>
       </div>
     </Modal>
   );

@@ -19,7 +19,7 @@ export default {
   'Click to change (Boy → Girl → unknown)': 'Haz clic para cambiar (Niño → Niña → desconocido)',
   'unknown': 'desconocido',
   'Gender for {name}: {label}. Activate to change.': 'Género de {name}: {label}. Pulsa para cambiarlo.',
-  'Student removed. Any constraints involving {name} were also removed.': 'Alumno eliminado. También se eliminaron las preferencias en las que aparece {name}.',
+  'Student removed. Any preferences involving {name} were also removed.': 'Alumno eliminado. También se eliminaron las preferencias en las que aparece {name}.',
   'Failed to remove student.': 'No se pudo eliminar al alumno.',
   'Failed to update tags.': 'No se pudieron actualizar las etiquetas.',
   'Failed to update gender.': 'No se pudo actualizar el género.',

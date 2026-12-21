@@ -150,7 +150,7 @@ function WeightSlider({ value, onChange, disabled, hard = false }: { value: numb
   const t = useT();
   const v = Math.round(Math.min(10, Math.max(1, value)));
   return (
-    <div className={`weight-slider-wrap${disabled ? ' is-disabled' : ''}`} title={hard ? t('Hard rules always apply — weight is ignored') : undefined}>
+    <div className={`weight-slider-wrap${disabled ? ' is-disabled' : ''}`} title={hard ? t('Required preferences always apply — weight is ignored') : undefined}>
       <input
         type="range" min={1} max={10} step={1} value={v} disabled={disabled}
         aria-label={t('Weight (1–10)')}
@@ -165,8 +165,8 @@ function HardCheckbox({ checked, onChange, disabled = false }: { checked: boolea
   const t = useT();
   return (
     <label className="hard-check">
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={t('Hard rule (must always hold)')} />
-      <span className="mobile-only">{t('Hard')}</span>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={t('Required preference (must always hold)')} />
+      <span className="mobile-only">{t('Required')}</span>
     </label>
   );
 }
@@ -184,7 +184,7 @@ function DeleteControl({ onDelete, busy }: { onDelete: () => void; busy: boolean
     );
   }
   return (
-    <button type="button" className="icon-button danger" aria-label={t('Delete rule')} title={t('Delete rule')} onClick={() => setConfirm(true)}>
+    <button type="button" className="icon-button danger" aria-label={t('Delete preference')} title={t('Delete preference')} onClick={() => setConfirm(true)}>
       <TrashIcon />
     </button>
   );
@@ -219,8 +219,8 @@ function describeField(kind: Kind, field: string, value: unknown, students: Stud
     case 'student_id': return { label: t('the student'), pronoun: t('it'), text: named(value) };
     case 'type': return kind === 'binary'
       ? { label: t('the type'), pronoun: t('it'), text: value === 'together' ? t('Together') : t('Separate') }
-      : { label: t('the rule'), pronoun: t('it (feminine)'), text: unaryLabels(t)[value as UnaryConstraint['type']] ?? String(value) };
-    case 'is_hard': return { label: t('the hard setting'), pronoun: t('it (feminine)'), text: value ? t('Hard') : t('Soft') };
+      : { label: t('the preference'), pronoun: t('it (feminine)'), text: unaryLabels(t)[value as UnaryConstraint['type']] ?? String(value) };
+    case 'is_hard': return { label: t('the required setting'), pronoun: t('it (feminine)'), text: value ? t('Required') : t('Flexible') };
     case 'weight': return { label: t('the weight'), pronoun: t('it'), text: String(value) };
     case 'tag': return { label: t('the tag'), pronoun: t('it (feminine)'), text: value ? String(value) : '—' };
     case 'parameter': return { label: t('the maximum'), pronoun: t('it'), text: value == null ? '—' : String(value) };
@@ -350,7 +350,7 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
       return true;
     } catch (e) {
       if (httpStatus(e) === 404) {
-        showToast(t('This rule was deleted by someone else.'), 'error');
+        showToast(t('This preference was deleted by someone else.'), 'error');
         removeFromCache(id);
         onRemoved();
         return true;
@@ -364,9 +364,9 @@ function useConstraintRow<T extends { id?: string; version?: number; updated_by?
 
   const { schedule, settle } = useRowAutosave(isComplete, save, (e) => {
     if (e === undefined) { setError(''); return; }
-    if (errorCode(e) === 'duplicate_rule') { setError(t('This rule already exists.')); return; }
+    if (errorCode(e) === 'duplicate_rule') { setError(t('This preference already exists.')); return; }
     const detail = errorDetail(e);
-    setError(typeof detail === 'string' ? detail : t('Couldn’t save this rule. Check it and try again.'));
+    setError(typeof detail === 'string' ? detail : t('Couldn’t save this preference. Check it and try again.'));
   });
 
   // Focus anywhere in the row: presence says which rule this teacher is on. Remote changes wait
@@ -501,7 +501,7 @@ const BinaryRow = memo(function BinaryRow({ rowKey, draft, students, cohortId, b
         )}
         {!readOnly && <DeleteControl onDelete={handleDelete} busy={deleting} />}
       </div>
-      {incomplete && <span className="row-hint">{t('Choose both students — the rule saves once it’s complete.')}</span>}
+      {incomplete && <span className="row-hint">{t('Choose both students — the preference saves once it’s complete.')}</span>}
       {error && <span className="form-error row-hint">{error}</span>}
       {conflict && (
         <ConflictNotice
@@ -537,7 +537,7 @@ const UnaryRow = memo(function UnaryRow({ rowKey, draft, students, cohortId, onR
     >
       <LiveChip editor={editor} addedBy={addedBy} />
       <StudentSelect label={t('Student')} value={c.student_id} onChange={(v) => update({ student_id: v })} students={students} disabled={readOnly} />
-      <select value={shownType} aria-label={t('Rule')} disabled={readOnly} onChange={(e) => update({ type: e.target.value as UnaryConstraint['type'] })}>
+      <select value={shownType} aria-label={t('Preference')} disabled={readOnly} onChange={(e) => update({ type: e.target.value as UnaryConstraint['type'] })}>
         {Object.entries(UNARY_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select>
       <HardCheckbox checked={c.is_hard} disabled={readOnly} onChange={(v) => update({ is_hard: v })} />
@@ -591,7 +591,7 @@ function ConflictBanner({ groups, binary, students }: { groups: ConflictGroup[];
   const name = (id: string) => short.get(id) ?? '?';
   const t = useT();
   const tip = hard.length > 0
-    ? t('Two required rules can’t both be met. Fix it before generating the lists.')
+    ? t('Two required preferences can’t both be met. Fix it before generating the lists.')
     : t('The lists will have to leave out some preference.');
   const title = hard.length > 0
     ? (hard.length === 1
@@ -622,7 +622,7 @@ function ConflictBanner({ groups, binary, students }: { groups: ConflictGroup[];
                     <span key={r.id} className="conflict-chip">
                       <span className={`conflict-num ${g.severity}`}>{g.id}</span>
                       {name(r.student_a_id)} + {name(r.student_b_id)} — {r.type === 'together' ? t('Together') : t('Separate')}
-                      {r.is_hard ? ` ${t('(hard)')}` : ''}
+                      {r.is_hard ? ` ${t('(required)')}` : ''}
                     </span>
                   ))}
                   {rules.length > MAX_CHIPS && <span className="conflict-chip more">{t('+{n} more', { n: rules.length - MAX_CHIPS })}</span>}
@@ -756,7 +756,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
       qc.setQueryData<ConstraintCache>(['constraints', cohortId], (old) => old && { ...old, binary: [...old.binary, res.data] });
       setBinaryRows((rows) => [...(rows ?? []), { key: res.data.id, value: res.data }]);
     } catch (e) {
-      showToast(errorCode(e) === 'duplicate_rule' ? t('This rule already exists.') : t('Couldn’t restore this rule. Try again.'), 'error');
+      showToast(errorCode(e) === 'duplicate_rule' ? t('This preference already exists.') : t('Couldn’t restore this preference. Try again.'), 'error');
     }
   }, [cohortId, qc, showToast, t]);
   const restoreUnary = useCallback(async (v: UnaryDraft) => {
@@ -766,7 +766,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
       qc.setQueryData<ConstraintCache>(['constraints', cohortId], (old) => old && { ...old, unary: [...old.unary, res.data] });
       setUnaryRows((rows) => [...(rows ?? []), { key: res.data.id, value: res.data }]);
     } catch (e) {
-      showToast(errorCode(e) === 'duplicate_rule' ? t('This rule already exists.') : t('Couldn’t restore this rule. Try again.'), 'error');
+      showToast(errorCode(e) === 'duplicate_rule' ? t('This preference already exists.') : t('Couldn’t restore this preference. Try again.'), 'error');
     }
   }, [cohortId, qc, showToast, t]);
 
@@ -867,14 +867,14 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
   return (
     <SaveTrackerContext.Provider value={tracker}>
       <div className="constraint-editor">
-        {noStudents && <div className="warn-banner" style={{ marginBottom: 20 }}>{t('Add students before creating constraints.')}</div>}
+        {noStudents && <div className="warn-banner" style={{ marginBottom: 20 }}>{t('Add students before creating preferences.')}</div>}
         {validationFailed && (
-          <ErrorState compact message={t('We couldn’t check your rules for contradictions.')} onRetry={() => refetchValidation()} retrying={refetchingValidation} />
+          <ErrorState compact message={t('We couldn’t check your preferences for contradictions.')} onRetry={() => refetchValidation()} retrying={refetchingValidation} />
         )}
 
         <div className="constraint-toolbar">
           <span className="constraint-count">
-            {binaryRows.length === 1 ? t('{n} rule', { n: binaryRows.length }) : t('{n} rules', { n: binaryRows.length })}
+            {binaryRows.length === 1 ? t('{n} preference', { n: binaryRows.length }) : t('{n} preferences', { n: binaryRows.length })}
           </span>
           <span className={`save-status ${saveState}`} aria-live="polite">
             {saveState === 'saving' && t('Saving…')}
@@ -899,7 +899,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
           <div className="constraint-header">
             <span>{t('Student A')}</span><span>{t('Student B')}</span>
             <span>{t('Type')}<HelpTip text={t('Together: same class. Separate: different classes.')} /></span>
-            <span className="constraint-col-center">{t('Hard')}<HelpTip text={t('Always met; if that’s impossible, no lists are generated.')} /></span>
+            <span className="constraint-col-center">{t('Required')}<HelpTip text={t('Always met; if that’s impossible, no lists are generated.')} /></span>
             <span>{t('Weight')}<HelpTip text={t('How much it matters compared with the others (1 a little, 10 a lot).')} /></span>
             <span />
           </div>
@@ -910,7 +910,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
           if (item.kind === 'head') {
             return (
               <div key={item.key} className={`rules-section-head${item.severity ? ` conflict-${item.severity}` : ''}`} role="heading" aria-level={3}>
-                <span>{item.label === 'rest' ? t('Other rules ({n})', { n: item.n }) : t('Conflict {n}', { n: item.n })}</span>
+                <span>{item.label === 'rest' ? t('Other preferences ({n})', { n: item.n }) : t('Conflict {n}', { n: item.n })}</span>
               </div>
             );
           }
@@ -938,10 +938,10 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
         })}
         {!readOnly && (
           <button type="button" className="add-constraint" onClick={addBinary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
-            {t('+ Add constraint')}
+            {t('+ Add preference')}
           </button>
         )}
-        {noStudents && <p id={noStudentsReasonId} className="disabled-reason">{t('Add students before creating constraints.')}</p>}
+        {noStudents && <p id={noStudentsReasonId} className="disabled-reason">{t('Add students before creating preferences.')}</p>}
 
         {(!readOnly || unaryCount > 0) && (
         <details className="advanced-constraints" open={advancedOpen} onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}>
@@ -950,7 +950,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
               ? t('Advanced: class-size and tag limits ({n})', { n: unaryCount })
               : t('Advanced: class-size and tag limits')}
           </summary>
-          <p className="advanced-hint">{t('Rules about a single student — e.g. a smaller class, or at most N classmates with a given tag.')}</p>
+          <p className="advanced-hint">{t('Preferences about a single student — e.g. a smaller class, or at most N classmates with a given tag.')}</p>
           {unaryRows.map((r) => (
             <UnaryRow
               key={r.key}
@@ -970,7 +970,7 @@ export default function ConstraintEditorTab({ cohortId, onGoToSolutions, readOnl
           ))}
           {!readOnly && (
             <button type="button" className="add-constraint" onClick={addUnary} disabled={noStudents} aria-describedby={noStudents ? noStudentsReasonId : undefined}>
-              {t('+ Add advanced rule')}
+              {t('+ Add advanced preference')}
             </button>
           )}
         </details>
@@ -1006,16 +1006,16 @@ function explainConflict(g: ConflictGroup, name: (id: string) => string, t: Retu
   const p = g.params ?? {};
   switch (g.type) {
     case 'direct_conflict':
-      if (p.a && p.b) return t('{a} and {b} must be together, but must also be apart. Remove one of these two rules.', { a: name(p.a), b: name(p.b) });
+      if (p.a && p.b) return t('{a} and {b} must be together, but must also be apart. Remove one of these two preferences.', { a: name(p.a), b: name(p.b) });
       break;
     case 'chain_conflict':
-      if (p.a && p.b && p.path) return t('{a} and {b} must be apart, but “must be together” rules link them ({path}), so they would land in the same class. Remove one of these rules.', { a: name(p.a), b: name(p.b), path: p.path.map(name).join(' → ') });
+      if (p.a && p.b && p.path) return t('{a} and {b} must be apart, but required “together” preferences link them ({path}), so they would land in the same class. Remove one of these preferences.', { a: name(p.a), b: name(p.b), path: p.path.map(name).join(' → ') });
       break;
     case 'cluster_overflow':
-      if (p.students && p.max_size) return t('{n} students are linked by “must be together” rules ({names}), but a class holds at most {max}. Remove one of these rules or add a class.', { n: p.students.length, names: nameList(p.students, name, t), max: p.max_size });
+      if (p.students && p.max_size) return t('{n} students are linked by required “together” preferences ({names}), but a class holds at most {max}. Remove one of these preferences or add a class.', { n: p.students.length, names: nameList(p.students, name, t), max: p.max_size });
       break;
     case 'coloring_impossible':
-      if (p.students && p.rules && p.classes) return t('These {n} “must be apart” rules (between {names}) need more than {k} classes, and you have {k}. No single rule is to blame: add a class, or remove one of these rules.', { n: p.rules, names: nameList(p.students, name, t), k: p.classes });
+      if (p.students && p.rules && p.classes) return t('These {n} required “separate” preferences (between {names}) need more than {k} classes, and you have {k}. No single preference is to blame: add a class, or remove one of these preferences.', { n: p.rules, names: nameList(p.students, name, t), k: p.classes });
       break;
     case 'soft_warning':
       if (p.a && p.mid && p.c) return t('{a} and {b} prefer to be together, and so do {b} and {c}, but {a} and {c} prefer to be apart. The lists will have to leave out one of these preferences.', { a: name(p.a), b: name(p.mid), c: name(p.c) });

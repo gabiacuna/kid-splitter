@@ -1,4 +1,5 @@
 import { useT } from '../i18n';
+import HelpTip from './HelpTip';
 import { initials } from '../lib/avatars';
 import type { Person } from '../hooks/useCohortChannel';
 
@@ -30,8 +31,17 @@ export function PresenceStack({ people }: { people: Person[] }) {
   );
 }
 
-/** Subtle note when Realtime is down: the page still works on polling. */
+/**
+ * Quiet icon when Realtime is down. The page still works (it polls), so this is not an error:
+ * the tooltip only says that other people's changes take a moment to show up.
+ */
 export function LiveUnavailableHint() {
   const t = useT();
-  return <span className="live-hint" role="note">{t('Live updates unavailable')}</span>;
+  return (
+    <HelpTip
+      label={t('Live updates are off')}
+      text={t('Other people’s changes may take a minute to show up here. Your own changes are saved as usual.')}
+      icon={<span className="material-symbols-outlined" aria-hidden>cloud_off</span>}
+    />
+  );
 }

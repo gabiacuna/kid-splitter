@@ -49,7 +49,7 @@ function ConstraintSummary({ binary, assignments, students }: ConstraintSummaryP
     const { satisfied, classA, classB } = computeBinarySatisfaction(c, asgn);
     const nameA = studentName(byId.get(c.student_a_id));
     const nameB = studentName(byId.get(c.student_b_id));
-    const hardLabel = c.is_hard ? t('hard') : t('flexible, weight {w}', { w: Math.round(c.weight * 10) / 10 });
+    const hardLabel = c.is_hard ? t('required') : t('flexible, weight {w}', { w: Math.round(c.weight * 10) / 10 });
     const description = t('{a} + {b}: {type} ({label})', { a: nameA, b: nameB, type: t(c.type), label: hardLabel });
     let detail = satisfied ? t('Satisfied') : '';
     if (!satisfied) {
@@ -77,7 +77,7 @@ function ConstraintSummary({ binary, assignments, students }: ConstraintSummaryP
         onClick={() => setOpen((p) => !p)}
         className="disclosure-toggle"
       >
-        <span className="section-title">{t('Constraint satisfaction')}</span>
+        <span className="section-title">{t('Preference fulfilment')}</span>
         <span className="disclosure-meta">
           {t('{n} satisfied', { n: satisfiedCount })} · {t('{n} violated', { n: violatedCount })} <span aria-hidden>{open ? '▲' : '▼'}</span>
         </span>
@@ -86,7 +86,7 @@ function ConstraintSummary({ binary, assignments, students }: ConstraintSummaryP
       {open && (
         <div className="constraint-summary-list">
           {results.length === 0 && (
-            <p className="constraint-summary-empty">{t('No binary constraints.')}</p>
+            <p className="constraint-summary-empty">{t('No preferences between two students.')}</p>
           )}
           {results.map((r, i) => (
             <div key={i} className={`constraint-summary-row${r.satisfied ? '' : ' violated'}`}>
@@ -215,7 +215,7 @@ export default function SolutionDetailPage() {
   const gone = solutionError && (status === 403 || status === 404);
   useEffect(() => {
     if (!gone) return;
-    showToast(t('Solution not found.'), 'error');
+    showToast(t('Class lists not found.'), 'error');
     navigate('/cohorts', { replace: true });
   }, [gone, navigate, showToast, t]);
 
@@ -264,11 +264,11 @@ export default function SolutionDetailPage() {
               {solution.hard_violations > 0 && (
                 <span className="badge badge-red">
                   {solution.hard_violations === 1
-                    ? t('⚠ {n} hard violation', { n: solution.hard_violations })
-                    : t('⚠ {n} hard violations', { n: solution.hard_violations })}
+                    ? t('⚠ {n} required preference not met', { n: solution.hard_violations })
+                    : t('⚠ {n} required preferences not met', { n: solution.hard_violations })}
                 </span>
               )}
-              <span className="badge badge-teal">{t('{n} soft unmet', { n: solution.soft_violations })}</span>
+              <span className="badge badge-teal">{t('{n} flexible not met', { n: solution.soft_violations })}</span>
             </>
           }
           actions={
@@ -294,8 +294,8 @@ export default function SolutionDetailPage() {
         {solution.hard_violations > 0 && (
           <div className="warn-banner warn-banner-danger solution-violation-banner">
             {solution.hard_violations === 1
-              ? t('⚠ This solution has {n} hard constraint violation. This indicates a solver problem — do not use this arrangement.', { n: solution.hard_violations })
-              : t('⚠ This solution has {n} hard constraint violations. This indicates a solver problem — do not use this arrangement.', { n: solution.hard_violations })}
+              ? t('⚠ These class lists break {n} required preference. This is a bug in the app — don’t use this arrangement.', { n: solution.hard_violations })
+              : t('⚠ These class lists break {n} required preferences. This is a bug in the app — don’t use this arrangement.', { n: solution.hard_violations })}
             {' '}<Link to={`/cohorts/${cohortId}?tab=solutions`} className="warn-banner-link">{t('Generate the lists again')}</Link>
           </div>
         )}
@@ -315,7 +315,7 @@ export default function SolutionDetailPage() {
           <section className="card solution-map-card" aria-labelledby="pref-map-title">
             <h2 id="pref-map-title" className="section-title solution-map-title">
               {t('Preference map')}
-              <HelpTip text={t('Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are hard rules. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.')} />
+              <HelpTip text={t('Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are required ones. Faded lines are preferences these class lists couldn’t meet. Hover or tap a student to highlight theirs.')} />
             </h2>
             <PreferenceMap classes={classes} pairs={pairs} names={names} />
           </section>

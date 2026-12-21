@@ -75,10 +75,10 @@ export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onC
       await api.put(`/constraints/binary/${rule.id}`, savePayload(patch, { body: full, version: rule.version }));
       refresh();
     } catch (e) {
-      if (readConflict(e)) showToast(t('Someone changed this rule. It has been updated.'), 'error');
-      else if (errorCode(e) === 'duplicate_rule') showToast(t('This rule already exists.'), 'error');
-      else if (httpStatus(e) === 404) { showToast(t('This rule was deleted by someone else.'), 'error'); onClose(); }
-      else showToast(t('Couldn’t save this rule. Check it and try again.'), 'error');
+      if (readConflict(e)) showToast(t('Someone changed this preference. It has been updated.'), 'error');
+      else if (errorCode(e) === 'duplicate_rule') showToast(t('This preference already exists.'), 'error');
+      else if (httpStatus(e) === 404) { showToast(t('This preference was deleted by someone else.'), 'error'); onClose(); }
+      else showToast(t('Couldn’t save this preference. Check it and try again.'), 'error');
       refresh();
     } finally {
       setBusy(false);
@@ -106,7 +106,7 @@ export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onC
 
   if (!rule) {
     return (
-      <div ref={ref} className="wb-popover" role="dialog" aria-label={t('New rule')} style={style}>
+      <div ref={ref} className="wb-popover" role="dialog" aria-label={t('New preference')} style={style}>
         <p className="wb-popover-title">{label}</p>
         <div className="wb-choice">
           <button type="button" className="wb-choice-btn is-together" onClick={() => onChoose?.('together')}>
@@ -122,7 +122,7 @@ export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onC
   }
 
   return (
-    <div ref={ref} className="wb-popover" role="dialog" aria-label={t('Edit rule')} style={style}>
+    <div ref={ref} className="wb-popover" role="dialog" aria-label={t('Edit preference')} style={style}>
       <p className="wb-popover-title">{label}</p>
       <div className="wb-choice" role="group" aria-label={t('Type')}>
         <button
@@ -142,9 +142,9 @@ export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onC
         <input
           type="checkbox" checked={rule.is_hard} disabled={busy}
           onChange={(e) => save({ is_hard: e.target.checked })}
-          aria-label={t('Hard rule (must always hold)')}
+          aria-label={t('Required preference (must always hold)')}
         />
-        <span>{t('Hard')}</span>
+        <span>{t('Required')}</span>
       </label>
       {!rule.is_hard && (
         <label className="wb-field">
@@ -161,7 +161,7 @@ export default function RulePopover({ cohortId, rule, label, x, y, onChoose, onC
         </label>
       )}
       <div className="wb-popover-actions">
-        <button type="button" className="wb-link-btn is-danger" onClick={remove} disabled={busy}>{t('Delete rule')}</button>
+        <button type="button" className="wb-link-btn is-danger" onClick={remove} disabled={busy}>{t('Delete preference')}</button>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>{t('Done')}</button>
       </div>
     </div>
