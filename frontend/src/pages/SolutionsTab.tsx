@@ -10,13 +10,9 @@ import { validationKey } from '../lib/queryKeys';
 import { useToast } from '../components/Toast';
 import { MIN_CLASSES, MAX_CLASSES } from '../lib/classes';
 import { VARIANTS, variantName, variantSubtitle, rankSolutions } from '../lib/solutions';
-import { ACCENTS } from '../lib/cohortTint';
 import { ClassSizeBars, GenderBars, GenderLegend } from '../components/SolutionBars';
 import { genderTotals } from '../lib/gender';
 import { useT, translate, getLocale } from '../i18n';
-
-// Score accent by rank (not threshold), so three 90+ scores still read as ranked.
-const RANK_ACCENTS = ACCENTS.slice(0, 3);
 
 function distributionSummary(total: number, n: number) {
   if (!n || n < 2) return '';
@@ -32,7 +28,6 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
 }) {
   const t = useT();
   const best = rank === 0;
-  const accent = RANK_ACCENTS[Math.min(rank, RANK_ACCENTS.length - 1)];
   const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <article className={`solution-card${best ? ' best' : ''}${solution.hard_violations > 0 ? ' has-violations' : ''}`}>
@@ -43,7 +38,7 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
       </div>
       {!isOwner && solution.share_enabled && <span className="badge badge-teal solution-shared-badge">{t('Shared publicly')}</span>}
       <div className="solution-score-row">
-        <span className="solution-score" style={{ color: accent.fg }}>{Math.round(solution.score)}</span>
+        <span className="solution-score">{Math.round(solution.score)}</span>
         <span className="solution-score-unit">{t('/ 100 score')}</span>
         <HelpTip text={t('% of flexible preferences met. Doesn’t include the gender balance.')} />
       </div>
@@ -52,7 +47,7 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
         <HelpTip text={t('Flexible: allowed. Required: should always be 0.')} />
       </div>
       <div className="stat-chips">
-        <div className="stat-chip" style={{ background: accent.bg, color: accent.fg }}>
+        <div className={`stat-chip${solution.soft_violations ? ' danger' : ' neutral'}`}>
           <span>{t('Flexible not met')}</span><strong>{solution.soft_violations}</strong>
         </div>
         <div className={`stat-chip${solution.hard_violations ? ' danger' : ' neutral'}`}>
@@ -79,7 +74,7 @@ function SolutionCard({ solution, rank, showGender, onDelete, canEdit, isOwner }
             <button type="button" className="link-button" onClick={() => setConfirmDelete(false)}>{t('Cancel')}</button>
           </span>
         ) : (
-          <button type="button" className="link-button muted" onClick={() => setConfirmDelete(true)}>{t('Delete')}</button>
+          <button type="button" className="btn btn-ghost btn-ghost-danger btn-sm" onClick={() => setConfirmDelete(true)}>{t('Delete')}</button>
         ))}
       </div>
     </article>

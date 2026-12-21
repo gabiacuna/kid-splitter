@@ -79,7 +79,7 @@ function ConstraintSummary({ binary, assignments, students }: ConstraintSummaryP
       >
         <span className="section-title">{t('Preference fulfilment')}</span>
         <span className="disclosure-meta">
-          {t('{n} satisfied', { n: satisfiedCount })} · {t('{n} violated', { n: violatedCount })} <span aria-hidden>{open ? '▲' : '▼'}</span>
+          {t('{n} satisfied', { n: satisfiedCount })} · {t('{n} violated', { n: violatedCount })} <span className={`material-symbols-outlined disclosure-chevron${open ? ' open' : ''}`} aria-hidden>expand_more</span>
         </span>
       </button>
 
