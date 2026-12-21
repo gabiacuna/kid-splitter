@@ -13,7 +13,7 @@ export function roleName(role: Role, t: T): string {
 
 /** One-line explanation of what a grantable role can do. */
 export function roleHelp(role: Role, t: T): string {
-  if (role === 'editor') return t('Can edit students and rules and generate class lists.');
+  if (role === 'editor') return t('Can edit students and preferences and generate class lists.');
   if (role === 'owner') return t('Can do everything, including managing members and sharing.');
   if (role === 'commenter') return t('Can see everything and leave comments and suggestions, but not change it.');
   return t('Can see everything but not change it.');

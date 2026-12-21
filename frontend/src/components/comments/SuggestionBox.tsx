@@ -32,7 +32,7 @@ export default function SuggestionBox({ comment, current, canApply, canDismiss, 
         <strong>{t('Suggestion:')}</strong>{' '}
         {describeSuggestion(comment.suggestion, current, t)}
       </span>
-      {deleted && <span className="form-hint">{t('The rule no longer exists, so this suggestion can’t be applied.')}</span>}
+      {deleted && <span className="form-hint">{t('The preference no longer exists, so this suggestion can’t be applied.')}</span>}
       <span className="suggestion-actions">
         {canApply && !deleted && (
           <button type="button" className="btn btn-primary btn-sm" onClick={onApply} disabled={busy}>{t('Apply suggestion')}</button>

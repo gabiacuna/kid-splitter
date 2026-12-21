@@ -614,11 +614,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   font-weight: 800;
   letter-spacing: -0.4px;
   margin-bottom: 4px;
+  text-wrap: balance; /* "Este enlace ha caducado" breaks evenly, not "…ha / caducado" */
 }
 .auth-subtitle {
   font-size: 13.5px;
   color: var(--text2);
   margin-bottom: 28px;
+  text-wrap: pretty;
 }
 .auth-form {
   display: flex;
@@ -1378,6 +1380,9 @@ input[type='range'] {
 /* Bigger tap target without a bigger icon. */
 .helptip-btn::after { content: ''; position: absolute; inset: -13px; }
 .helptip-btn:hover, .helptip-btn[aria-expanded='true'] { border-color: var(--teal); color: var(--teal-dark); }
+/* Icon variant: no circle, just a muted glyph (LiveUnavailableHint). */
+.helptip-btn.is-icon { width: auto; height: auto; border: none; background: none; color: var(--text3); }
+.helptip-btn.is-icon .material-symbols-outlined { font-size: 20px; }
 .helptip-bubble {
   position: fixed; top: 0; left: 0;
   width: max-content; max-width: min(280px, 80vw); z-index: 1000;
@@ -1451,7 +1456,7 @@ input[type='range'] {
 .share-page-title { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 4px; }
 .share-page-sub { font-size: 13.5px; color: var(--text2); margin-bottom: 32px; }
 .share-page-center { min-height: 50vh; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px; }
-.share-page-msg-title { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; color: var(--text); }
+.share-page-msg-title { font-size: 24px; font-weight: 800; letter-spacing: -0.4px; color: var(--text); text-wrap: balance; }
 .share-page-msg { color: var(--text2); max-width: 420px; }
 .share-page-links { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-weight: 600; }
 @media (max-width: 640px) {
@@ -1904,7 +1909,6 @@ button.inline-edit-display { background: none; border: none; font: inherit; colo
 }
 .presence-avatar.is-small { width: 22px; height: 22px; border-width: 1.5px; font-size: 9px; }
 .presence-count { font-size: 13px; color: var(--text2); white-space: nowrap; }
-.live-hint { font-size: 12px; color: var(--text3); }
 
 .cohort-step-people { display: inline-flex; margin-top: 4px; }
 .cohort-step-people > * + * { margin-left: -6px; }

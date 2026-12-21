@@ -92,7 +92,7 @@ function DeleteModal({ cohort, onClose }: { cohort: Cohort; onClose: () => void 
   return (
     <Modal title={t('Delete {name}?', { name: cohort.name })} onClose={onClose} busy={mutation.isPending}>
       <p className="modal-text">
-        {t('This will permanently remove all students, constraints, and solutions. This cannot be undone.')}
+        {t('This will permanently remove all students, preferences and class lists. This cannot be undone.')}
       </p>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="modal-footer">
@@ -296,7 +296,7 @@ export default function CohortDetailPage() {
         {!canEdit && (
           <div className="access-banner" role="note">
             {cohort.my_role === 'commenter'
-              ? t('You have permission to comment: you can see the rules and leave comments or suggestions, but not change them.')
+              ? t('You have permission to comment: you can see the preferences and leave comments or suggestions, but not change them.')
               : t('View only: you can see everything but not change or comment.')}
           </div>
         )}

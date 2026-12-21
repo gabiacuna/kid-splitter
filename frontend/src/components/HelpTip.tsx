@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../i18n';
 
@@ -12,8 +12,9 @@ const MARGIN = 8;
  * The bubble is portaled to <body> with fixed positioning so scroll containers
  * (e.g. `.table-wrap { overflow-x: auto }`) can't clip it.
  * `text` must already be translated (pass `t('…')`).
+ * `icon` replaces the ⓘ with a bare icon, for a quiet status hint (e.g. live updates are off).
  */
-export default function HelpTip({ text, label }: { text: string; label?: string }) {
+export default function HelpTip({ text, label, icon }: { text: string; label?: string; icon?: ReactNode }) {
   const t = useT();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -51,7 +52,7 @@ export default function HelpTip({ text, label }: { text: string; label?: string 
       <button
         ref={btn}
         type="button"
-        className="helptip-btn"
+        className={`helptip-btn${icon ? ' is-icon' : ''}`}
         aria-label={label ?? t('More information')}
         aria-describedby={id}
         aria-expanded={open}
@@ -61,7 +62,7 @@ export default function HelpTip({ text, label }: { text: string; label?: string 
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (Date.now() - focusedAt.current > 300) setOpen((o) => !o); }}
         onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
       >
-        <span aria-hidden>i</span>
+        {icon ?? <span aria-hidden>i</span>}
       </button>
       {createPortal(
         <span

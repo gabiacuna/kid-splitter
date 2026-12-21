@@ -194,7 +194,7 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
           focusable: false,
           selectable: false,
           interactionWidth: 22,
-          ariaLabel: `${fullName(b.student_a_id)}, ${fullName(b.student_b_id)}: ${together ? t('together') : t('apart')}`,
+          ariaLabel: `${fullName(b.student_a_id)}, ${fullName(b.student_b_id)}: ${together ? t('together') : t('separate')}`,
           className: `wb-rule ${together ? 'is-together' : 'is-apart'}${b.is_hard ? ' is-hard' : ''}${b.id === openRuleId ? ' is-open' : ''}${focused(b) ? '' : ' is-dim'}`,
         };
       });
@@ -295,7 +295,7 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
       // The same popover now lets them make it required or set its weight.
       setPopover({ kind: 'rule', ruleId: res.data.id, x, y });
     } catch (e) {
-      showToast(errorCode(e) === 'duplicate_rule' ? t('This rule already exists.') : t('Couldn’t create the rule. Try again.'), 'error');
+      showToast(errorCode(e) === 'duplicate_rule' ? t('This preference already exists.') : t('Couldn’t create the preference. Try again.'), 'error');
     }
   }
 
@@ -309,21 +309,21 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
     <div className="wb">
       <div className="wb-top">
         <p className="wb-hint" aria-live="polite">
-          {!canEdit && t('View only: you can see the board, but not change the rules.')}
+          {!canEdit && t('View only: you can see the board, but not change the preferences.')}
           {canEdit && picked && (<><b className="wb-chip">{pickedName}</b> {t('Now choose another student')}</>)}
-          {canEdit && !picked && t('Click a student to give them a rule. Click a line to change it.')}
+          {canEdit && !picked && t('Click a student to give them a preference. Click a line to change it.')}
           {canEdit && <span className="sr-only"> {t('Keyboard users: use the list view.')}</span>}
         </p>
         <p className="wb-legend" aria-hidden="true">
           <span><i className="wb-key is-together" />{t('together')}</span>
-          <span><i className="wb-key is-apart" />{t('apart')}</span>
+          <span><i className="wb-key is-apart" />{t('separate')}</span>
           <span><i className="wb-key is-hard" />{t('required')}</span>
         </p>
         <button
           type="button"
           className="wb-link-btn"
           onClick={rearrange}
-          title={t('Lay the board out again from its rules, letting go of cards you moved')}
+          title={t('Lay the board out again from its preferences, letting go of cards you moved')}
         >
           {t('Re-arrange')}
         </button>
@@ -332,7 +332,7 @@ function Board({ cohortId, students, binary, canEdit }: Props) {
         className={`wb-board${canEdit ? '' : ' is-readonly'}${picked ? ' is-picking' : ''}`}
         role="region"
         tabIndex={-1}
-        aria-label={t('Whiteboard: students and their rules')}
+        aria-label={t('Whiteboard: students and their preferences')}
         onPointerMove={onPointerMove}
       >
         <ReactFlow

@@ -2,28 +2,28 @@ export default {
   // lib/roster.ts
   '[Removed student]': '[Alumno eliminado]',
   // pages/SolutionDetailPage.tsx
-  'hard': 'obligatoria',
+  'required': 'obligatoria',
   'together': 'juntos',
-  'apart': 'separados',
+  'separate': 'separados',
   '{a} + {b}: {type} ({label})': '{a} + {b}: {type} ({label})',
   'Satisfied': 'Cumplida',
   'Violated ({a} in {ca}, {b} in {cb})': 'Incumplida ({a} en {ca}, {b} en {cb})',
   'Violated (both in {c})': 'Incumplida (ambos en {c})',
   'Violated (student missing from assignments)': 'Incumplida (falta el alumno en las asignaciones)',
-  'Constraint satisfaction': 'Cumplimiento de preferencias',
+  'Preference fulfilment': 'Cumplimiento de preferencias',
   '{n} satisfied': 'Cumplidas: {n}',
   '{n} violated': 'Incumplidas: {n}',
-  'No binary constraints.': 'No hay preferencias entre dos alumnos.',
+  'No preferences between two students.': 'No hay preferencias entre dos alumnos.',
   '{n} student': '{n} alumno',
   '{n} students': '{n} alumnos',
-  'Solution not found.': 'No se encontró la opción.',
-  '⚠ This solution has {n} hard constraint violation. This indicates a solver problem — do not use this arrangement.':
-    '⚠ Esta opción incumple {n} preferencia obligatoria. Es un error del programa: no uses esta distribución.',
-  '⚠ This solution has {n} hard constraint violations. This indicates a solver problem — do not use this arrangement.':
-    '⚠ Esta opción incumple {n} preferencias obligatorias. Es un error del programa: no uses esta distribución.',
-  '⚠ {n} hard violation': '⚠ {n} preferencia obligatoria incumplida',
-  '⚠ {n} hard violations': '⚠ {n} preferencias obligatorias incumplidas',
-  '{n} soft unmet': 'Flexibles sin cumplir: {n}',
+  'Class lists not found.': 'No se encontraron estas listas de clase.',
+  '⚠ These class lists break {n} required preference. This is a bug in the app — don’t use this arrangement.':
+    '⚠ Estas listas de clase incumplen {n} preferencia obligatoria. Es un error del programa: no uses esta distribución.',
+  '⚠ These class lists break {n} required preferences. This is a bug in the app — don’t use this arrangement.':
+    '⚠ Estas listas de clase incumplen {n} preferencias obligatorias. Es un error del programa: no uses esta distribución.',
+  '⚠ {n} required preference not met': '⚠ {n} preferencia obligatoria incumplida',
+  '⚠ {n} required preferences not met': '⚠ {n} preferencias obligatorias incumplidas',
+  '{n} flexible not met': 'Flexibles sin cumplir: {n}',
   'Shared ✓': 'Compartida ✓',
   'Share': 'Compartir',
   'Summary': 'Resumen',
@@ -49,8 +49,8 @@ export default {
   'Full screen': 'Pantalla completa',
   'Exit full screen': 'Salir de pantalla completa',
   'Hover or tap a student to see their preferences.': 'Pasa el cursor o toca un alumno para ver sus preferencias.',
-  'Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are hard rules. Faded lines are preferences this solution couldn’t meet. Hover or tap a student to highlight theirs.':
-    'Las líneas verdes unen a los pares “juntos” y las rojas discontinuas a los “separados”. Las líneas más gruesas son preferencias más fuertes; las más gruesas de todas son obligatorias. Las líneas tenues son preferencias que esta solución no pudo cumplir. Pasa el cursor o toca un alumno para resaltar las suyas.',
+  'Green lines join “together” pairs, red dashed lines “separate” ones. Thicker lines are stronger preferences; the thickest are required ones. Faded lines are preferences these class lists couldn’t meet. Hover or tap a student to highlight theirs.':
+    'Las líneas verdes unen a los pares “juntos” y las rojas discontinuas a los “separados”. Las líneas más gruesas son preferencias más fuertes; las más gruesas de todas son obligatorias. Las líneas tenues son preferencias que estas listas no pudieron cumplir. Pasa el cursor o toca un alumno para resaltar las suyas.',
   'class-list.xlsx': 'lista-de-clase.xlsx',
   'Download failed — try again': 'No se pudo descargar — inténtalo de nuevo',
   'Preparing…': 'Preparando…',

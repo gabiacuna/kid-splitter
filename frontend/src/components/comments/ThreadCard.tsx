@@ -40,8 +40,8 @@ interface Props {
 /** What a thread is about, in the panel's own words. */
 function targetTitle(c: Comment, current: CurrentRule | null, t: T): string {
   if (c.target_type === 'cohort') return t('About the cohort');
-  if (c.target_deleted) return c.target_type === 'student' ? t('On a deleted student') : t('On a deleted rule');
-  const base = c.target_label ?? (c.target_type === 'student' ? t('Student') : t('Rule'));
+  if (c.target_deleted) return c.target_type === 'student' ? t('On a deleted student') : t('On a deleted preference');
+  const base = c.target_label ?? (c.target_type === 'student' ? t('Student') : t('Preference'));
   if (c.target_type === 'binary' && current?.type) {
     return `${base} · ${current.type === 'together' ? t('Together') : t('Separate')}`;
   }
@@ -151,7 +151,7 @@ export default function ThreadCard({ thread, members, current, perms, busy, onRe
             type="button"
             className="thread-target thread-target-link"
             onClick={onGoToRule}
-            aria-label={thread.target_label ? t('Go to rule {name}', { name: thread.target_label }) : t('Go to this rule')}
+            aria-label={thread.target_label ? t('Go to preference {name}', { name: thread.target_label }) : t('Go to this preference')}
           >
             {title}
           </button>
