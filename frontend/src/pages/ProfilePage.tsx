@@ -293,7 +293,7 @@ function DeleteAccountModal({ onClose, onExport }: { onClose: () => void; onExpo
 
         <div className="deletion-download">
           <p>{t('Want to keep your class lists? Download everything first.')}</p>
-          <button type="button" className="export-btn" onClick={onExport}>
+          <button type="button" className="btn btn-secondary" onClick={onExport}>
             <SheetIcon />{t('Download my data (.xlsx)')}
           </button>
         </div>
@@ -443,7 +443,7 @@ export default function ProfilePage() {
           <section className="card profile-section">
             <h2 className="section-title profile-heading">{t('Export data')}</h2>
             <p className="profile-lede">{t('Download your cohorts, students and class lists as a spreadsheet.')}</p>
-            <button type="button" className="export-btn" onClick={() => setExporting(true)}>
+            <button type="button" className="btn btn-secondary" onClick={() => setExporting(true)}>
               <SheetIcon />{t('Export my data (.xlsx)')}
             </button>
           </section>

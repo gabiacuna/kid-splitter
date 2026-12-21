@@ -330,8 +330,7 @@ export default function StudentTable({ cohortId, students, readOnly = false }: S
                         </div>
                       ) : (
                         <button
-                          className="btn btn-ghost btn-sm"
-                          style={{ color: 'var(--coral)' }}
+                          className="btn btn-ghost btn-ghost-danger btn-sm"
                           aria-label={t('Delete {name}', { name })}
                           onClick={() => setConfirmDelete(s.id)}
                         >

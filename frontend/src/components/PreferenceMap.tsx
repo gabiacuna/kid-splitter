@@ -137,7 +137,7 @@ export function ExportButton({ solutionId }: { solutionId: string }) {
   return (
     <div className="export-wrap">
       {failed && <span className="export-error" role="alert">{t('Download failed — try again')}</span>}
-      <button type="button" className="export-btn" onClick={download} disabled={busy}>
+      <button type="button" className="btn btn-secondary" onClick={download} disabled={busy}>
         <SheetIcon />{busy ? t('Preparing…') : t('Download .xlsx')}
       </button>
     </div>
